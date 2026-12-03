@@ -1,7 +1,7 @@
 # Savings Tracker — Android Design
 
-**Date:** 2026-12-02
-**Status:** Draft for approval
+**Date:** 2026-12-02 (updated 2026-12-03)
+**Status:** Shipped MVP
 **Scope:** MVP, 4 weeks
 
 ---
@@ -14,9 +14,9 @@ A simple, offline-only Android app for manually tracking personal savings across
 
 - Students saving allowance for a specific purchase
 - Young adults juggling several goals at once
-- Anyone who wants manual deposit/withdrawal tracking with visible progress
+- Anyone who wants manual cash in/cash out tracking with visible progress
 
-**Success at Week 4:** a stable, installable APK where a user can create goals, record deposits and withdrawals, see accurate balances and progress, review history, survive restarts, and never encounter a corrupt financial state. Primary workflows pass automated and manual testing without critical crashes.
+**Success at Week 4:** a stable, installable APK where a user can create goals, record cash in and cash out entries, see accurate balances and progress, review history, survive restarts, and never encounter a corrupt financial state. Primary workflows pass automated and manual testing without critical crashes.
 
 ## 3. Goals / Non-goals / Anti-goals
 
@@ -28,7 +28,7 @@ A simple, offline-only Android app for manually tracking personal savings across
 - Minimalist, accessible UI with light/dark and ID/EN
 
 **Non-goals (MVP)**
-Cloud sync, authentication, payments, banking integration, multi-user, recurring transactions, analytics, notifications/reminders, multi-currency, transaction editing or deletion, Rust/JNI.
+Cloud sync, authentication, payments, banking integration, multi-user, recurring transactions, analytics, notifications/reminders, currency conversion/FX rates, transaction editing or deletion, Rust/JNI.
 
 **Anti-goals (failure even if it runs)**
 Any path where displayed balance disagrees with the ledger; silently swallowed write failures; loss of history through edit/delete; blocking the UI on database work.
@@ -39,17 +39,18 @@ Any path where displayed balance disagrees with the ledger; silently swallowed w
 - Kotlin only; Jetpack Compose + Material 3; Room/SQLite; Hilt; Coroutines/StateFlow; Gradle KTS
 - Four Gradle modules: `app`, `data`, `domain`, `ui`
 - `domain` is pure Kotlin/JVM — no Android or Room imports
-- Currency fixed to IDR, whole rupiah, zero decimals
+- Amounts stored as `Long` whole units; display currency (IDR or USD) is
+  cosmetic and never converts stored values
 
 ## 5. Decisions
 
 | Decision | Choice | Why |
 |---|---|---|
 | Financial integrity | Domain-owned invariants + Room write-through + SQL backstops | Testable without Android; cache drift nearly impossible |
-| Language switching | AndroidX per-app locales (`AppCompatDelegate.setApplicationLocales`, `locales_config.xml`) | OS-managed persistence, minimal code |
+| Language switching | Compose-provided localized `Context`/`Configuration` (no activity recreation) | Avoids the blank/black frame AppCompat locale changes cause |
 | Default language | Indonesian | Matches audience and IDR |
 | Navigation | Single Activity + Navigation Compose, type-safe routes | Standard, low overhead |
-| Settings storage | DataStore (theme only; language in platform locale API) | No Room settings table needed |
+| Settings storage | DataStore (theme, currency, language) | No Room settings table needed |
 | Ledger consistency | Debug-only verification job | Catches drift in development, no release cost |
 | Balance storage | Cached `current_amount`, updated in the same Room transaction | Fast dashboard/progress queries with guaranteed consistency |
 
@@ -117,8 +118,8 @@ Indexes: `(goal_id, occurred_at DESC)`, `(occurred_at DESC)`, unique `reversal_o
 | Operation | Rules |
 |---|---|
 | Create/edit goal | name 1–60 not blank; target > 0 and ≤ cap; deadline ≥ today if present; edits allowed while archived? **No** — unarchive first |
-| Deposit | goal exists, not archived; amount > 0, ≤ cap; no overflow |
-| Withdrawal | as above, plus amount ≤ `current_amount` |
+| Cash in | goal exists, not archived; amount > 0, ≤ cap; no overflow |
+| Cash out | as above, plus amount ≤ `current_amount` |
 | Reverse | original exists; belongs to an active goal; not itself a reversal; not already reversed; resulting balance ≥ 0 |
 | Archive | allowed always; blocks future writes |
 | Delete | not available |
@@ -130,14 +131,14 @@ All failures return typed `DomainError` values; the UI renders localized message
 **Screens**
 - **Dashboard:** total savings, active goal cards (name, balance, remaining, progress bar), archived-funds note, create-goal FAB
 - **Goals:** full list with active/archived filter, sorted by `updated_at` desc
-- **Goal detail:** balance, target, remaining, progress, deadline, deposit/withdraw actions, per-goal history, edit/archive menu
+- **Goal detail:** balance, target, remaining, progress, deadline, cash in/cash out actions, per-goal history, edit/archive menu
 - **Transaction form:** amount with thousand separators, type toggle, date picker, note, live validation, disabled submit while invalid or saving
 - **History:** global list grouped by date, filter by goal/type, reversal badges and links to originals
-- **Settings:** theme (system/light/dark), language (ID/EN), about, debug-only ledger check
+- **Settings:** theme (system/light/dark), currency (IDR/USD), language (ID/EN), about, debug-only ledger check
 
 **Design system:** emerald primary, neutral surfaces, Material 3 tokens with dynamic color disabled for brand consistency; 4dp spacing grid; restrained type scale; rounded 12–16dp cards; subtle elevation; edge-to-edge; light/dark parity; 48dp touch targets; content descriptions on all icons; `StateFlow`-driven loading/empty/error states on every screen.
 
-**Language:** `res/values/` = Indonesian (default), `res/values-en/` = English, `locales_config.xml` + `AppCompatDelegate.setApplicationLocales()`. Number/date formatting via locale-aware formatters.
+**Language:** `res/values/` = Indonesian (default), `res/values-en/` = English. The chosen language is applied by providing a localized `Context`/`Configuration` in Compose, so switching does not recreate the activity. Number/date formatting is locale-aware.
 
 ## 11. Testing
 
@@ -145,7 +146,7 @@ All failures return typed `DomainError` values; the UI renders localized message
 - **Room tests (in-memory):** FK enforcement, CHECK constraints, unique reversal index, atomic write + rollback on injected failure, DAO queries
 - **Repository integration:** ledger-to-cache consistency after mixed sequences
 - **Compose UI tests:** form validation, navigation, state rendering, language/theme switching
-- **End-to-end:** create goal → deposit → withdraw → reverse → verify balances and history
+- **End-to-end:** create goal → cash in → cash out → reverse → verify balances and history
 - **Debug ledger verification:** every goal's `current_amount` recomputed from ledger; mismatch logged loudly
 
 ## 12. Four-week roadmap
@@ -169,7 +170,7 @@ All failures return typed `DomainError` values; the UI renders localized message
 
 ## 14. Calls made (check these)
 
-1. Plain `Long` rupiah in domain and data instead of a `Money` value class — fewer mapping bugs, less ceremony.
+1. Plain `Long` whole units in domain and data instead of a `Money` value class — fewer mapping bugs, less ceremony.
 2. No `app_settings` Room table; theme in DataStore, language in platform locales.
 3. Reversal and corrected replacement are independent ledger entries (no `replaces_id` column).
 4. Goals sorted by `updated_at`; no manual reordering in MVP.

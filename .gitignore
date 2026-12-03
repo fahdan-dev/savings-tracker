@@ -14,4 +14,4 @@ local.properties
 /keystore.properties
 *.jks
 *.keystore
-/app/release
+/modules/app/release

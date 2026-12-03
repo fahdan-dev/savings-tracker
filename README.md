@@ -1,17 +1,57 @@
 # Savings Tracker
 
-Offline-only Android savings tracker built from the MVP design in
-[`docs/design.md`](docs/design.md). Four Gradle modules: `app`, `data`, `domain`, `ui`.
+An offline-only Android app for tracking personal savings goals. No account, no
+cloud, no network permission — every balance lives on the device.
+
+[Design doc](docs/design.md) · [Docs index](docs/README.md) · [Manual test checklist](docs/manual-test-checklist.md)
+
+## Screenshots
+
+| Dashboard | Goals | History |
+|---|---|---|
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Goals](docs/screenshots/02-goals.png) | ![History](docs/screenshots/03-history.png) |
+
+| Goal detail | Settings |
+|---|---|
+| ![Goal detail](docs/screenshots/05-goal-detail.png) | ![Settings](docs/screenshots/04-settings.png) |
+
+## Where to look
+
+| I want to… | Go to |
+|---|---|
+| Change a screen or component | [`modules/ui/src/main/kotlin`](modules/ui/src/main/kotlin/com/savings/tracker/ui) |
+| Change wording / translations | [`values/`](modules/ui/src/main/res/values) (Indonesian) · [`values-en/`](modules/ui/src/main/res/values-en) (English) |
+| Change money math or validation | [`modules/domain/src/main/kotlin`](modules/domain/src/main/kotlin/com/savings/tracker/domain) |
+| Change the database or queries | [`modules/data/src/main/kotlin`](modules/data/src/main/kotlin/com/savings/tracker/data) |
+| Change app wiring or entry point | [`modules/app/src/main/kotlin`](modules/app/src/main/kotlin/com/savings/tracker) |
+| Bump a dependency | [`gradle/libs.versions.toml`](gradle/libs.versions.toml) |
+| Understand a design decision | [`docs/design.md`](docs/design.md) |
 
 ## What it does
 
 - Multiple savings goals with target amounts and optional deadlines
-- Append-only ledger of deposits and withdrawals, with reversals
-- Ledger-derived, transactionally cached balances (IDR, whole rupiah)
+- Append-only ledger of **cash in** and **cash out** entries, with reversals
+- Ledger-derived, transactionally cached balances
 - Dashboard total, per-goal progress, global and per-goal history
 - Archive/unarchive goals; archived goals reject new writes
 - Light/dark/system theme, Indonesian (default) and English
+- IDR or USD display format — cosmetic only, stored amounts are never converted
 - 100% offline, Room/SQLite persistence, no network permission
+
+## Project layout
+
+Gradle project paths stay `:app`, `:data`, `:domain`, `:ui`; the folders live
+under `modules/` so the repo root stays easy to scan.
+
+```
+modules/
+├── app/      Application, Hilt graph, MainActivity, nav host
+├── data/     Room entities/DAOs, mappers, repository + DataStore implementations
+├── domain/   Pure Kotlin models, validation, use cases, ledger math
+└── ui/       Compose screens, ViewModels, theme, strings
+docs/         Design, docs index, QA checklist, screenshots
+gradle/       Version catalog and wrapper
+```
 
 ## Architecture
 
@@ -20,13 +60,12 @@ app  ──▶ ui ──▶ domain ◀── data
  └──────────────┘   (Hilt wiring, navigation host, Application class)
 ```
 
-- `domain` is pure Kotlin/JVM. No Android, no Room, no Compose imports.
-  It owns validation, overflow-checked money math, use cases, and repository
-  interfaces.
+- `domain` is pure Kotlin/JVM. No Android, Room, or Compose imports. It owns
+  validation, overflow-checked money math, use cases, and repository interfaces.
 - `data` contains Room entities, DAOs, SQL backstop triggers, mappers, the
-  transactional repository implementation, and DataStore theme settings.
-- `ui` contains Compose screens, design system, ViewModels, navigation routes,
-  and all localized strings (`values/` = Indonesian, `values-en/` = English).
+  transactional repository implementation, and DataStore settings.
+- `ui` contains Compose screens, the design system, ViewModels, navigation
+  routes, and all localized strings.
 - `app` contains the Hilt graph, application class, locale bootstrap, nav host,
   and platform resources.
 
@@ -70,9 +109,9 @@ Settings on debug builds.
 .\gradlew.bat :app:assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK is written to `modules/app/build/outputs/apk/debug/app-debug.apk`.
 
-An installable release APK can be produced with `:app:assembleRelease`. If a
+`.\gradlew.bat :app:assembleRelease` produces an installable release APK. If a
 `keystore.properties` file exists at the repo root, it is used; otherwise the
 release build falls back to debug signing so the APK still installs. Create
 `keystore.properties` for a real release:
@@ -88,10 +127,10 @@ keyPassword=...
 
 | Layer | Location | Command |
 |---|---|---|
-| Domain rules, use cases, overflow/reversal math | `domain/src/test` | `:domain:test` |
-| Form submit gating | `ui/src/test` | `:ui:testDebugUnitTest` |
-| Room FK/CHECK/unique/atomic writes + repository integration | `data/src/androidTest` | connected device |
-| Compose component rendering | `ui/src/androidTest` | connected device |
+| Domain rules, use cases, overflow/reversal math | `modules/domain/src/test` | `:domain:test` |
+| Form submit gating, settings, money formatting | `modules/ui/src/test` | `:ui:testDebugUnitTest` |
+| Room FK/CHECK/unique/atomic writes + repository integration | `modules/data/src/androidTest` | connected device |
+| Compose component rendering | `modules/ui/src/androidTest` | connected device |
 
 Instrumented tests require a device or emulator:
 
@@ -102,12 +141,15 @@ Instrumented tests require a device or emulator:
 
 Manual end-to-end checklist: [`docs/manual-test-checklist.md`](docs/manual-test-checklist.md).
 
-## Localization and theme
+## Localization, currency, and theme
 
 - Default resources are Indonesian; `values-en` is English.
-- `locales_config.xml` plus `AppCompatDelegate.setApplicationLocales()` handles
-  per-app language. The first launch pins Indonesian, then the user's choice is
-  persisted by the platform (auto-store on API < 33).
+- Language is applied through a Compose-provided `Context`/`Configuration`
+  ([`AppLocale.kt`](modules/ui/src/main/kotlin/com/savings/tracker/ui/localization/AppLocale.kt)),
+  so switching language does not recreate the activity and causes no blank/black
+  frame.
+- Currency (`IDR`/`USD`) is display-only. Amounts are stored as whole units and
+  are never converted; USD only changes the symbol and decimal formatting.
 - Theme mode is stored in DataStore (`SYSTEM`, `LIGHT`, `DARK`) and applied in
   `MainActivity` before the navigation host is composed.
 - Dates are stored as UTC millis, deadlines as date-only epoch days, and all
@@ -115,5 +157,10 @@ Manual end-to-end checklist: [`docs/manual-test-checklist.md`](docs/manual-test-
 
 ## Deliberately out of scope
 
-Cloud sync, auth, payments, recurring transactions, notifications, analytics,
-multi-currency, transaction editing/deletion, and native/JNI code.
+Cloud sync, auth, payments, banking integration, recurring transactions,
+analytics, notifications, currency conversion/FX rates, transaction
+editing/deletion, and native/JNI code.
+
+## License
+
+[MIT](LICENSE)

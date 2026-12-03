@@ -1,0 +1,181 @@
+# Savings Tracker — Android Design
+
+**Date:** 2026-12-02
+**Status:** Draft for approval
+**Scope:** MVP, 4 weeks
+
+---
+
+## 1. Intent
+
+A simple, offline-only Android app for manually tracking personal savings across multiple goals. It exists because spreadsheets and notebooks are tedious, and banking apps are built for accounts, not goals. Success is a user trusting the balance shown without an internet connection.
+
+## 2. Users
+
+- Students saving allowance for a specific purchase
+- Young adults juggling several goals at once
+- Anyone who wants manual deposit/withdrawal tracking with visible progress
+
+**Success at Week 4:** a stable, installable APK where a user can create goals, record deposits and withdrawals, see accurate balances and progress, review history, survive restarts, and never encounter a corrupt financial state. Primary workflows pass automated and manual testing without critical crashes.
+
+## 3. Goals / Non-goals / Anti-goals
+
+**Goals**
+- Multiple savings goals with target amounts and optional deadlines
+- Accurate ledger-derived balances, remaining targets, progress
+- Append-only transaction history with reversals
+- Fully offline, data persists across restarts
+- Minimalist, accessible UI with light/dark and ID/EN
+
+**Non-goals (MVP)**
+Cloud sync, authentication, payments, banking integration, multi-user, recurring transactions, analytics, notifications/reminders, multi-currency, transaction editing or deletion, Rust/JNI.
+
+**Anti-goals (failure even if it runs)**
+Any path where displayed balance disagrees with the ledger; silently swallowed write failures; loss of history through edit/delete; blocking the UI on database work.
+
+## 4. Constraints
+
+- Android only, `minSdk 26`, `targetSdk` current stable
+- Kotlin only; Jetpack Compose + Material 3; Room/SQLite; Hilt; Coroutines/StateFlow; Gradle KTS
+- Four Gradle modules: `app`, `data`, `domain`, `ui`
+- `domain` is pure Kotlin/JVM — no Android or Room imports
+- Currency fixed to IDR, whole rupiah, zero decimals
+
+## 5. Decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| Financial integrity | Domain-owned invariants + Room write-through + SQL backstops | Testable without Android; cache drift nearly impossible |
+| Language switching | AndroidX per-app locales (`AppCompatDelegate.setApplicationLocales`, `locales_config.xml`) | OS-managed persistence, minimal code |
+| Default language | Indonesian | Matches audience and IDR |
+| Navigation | Single Activity + Navigation Compose, type-safe routes | Standard, low overhead |
+| Settings storage | DataStore (theme only; language in platform locale API) | No Room settings table needed |
+| Ledger consistency | Debug-only verification job | Catches drift in development, no release cost |
+| Balance storage | Cached `current_amount`, updated in the same Room transaction | Fast dashboard/progress queries with guaranteed consistency |
+
+**Consequence:** the originally proposed `app_settings` table is dropped. Schema is `savings_goals` + `transactions`.
+
+## 6. Architecture
+
+```
+app  ──▶ ui ──▶ domain ◀── data
+ └──────────────┘   (Hilt wiring, navigation host, Application class)
+```
+
+- `app`: `Application`, Hilt modules wiring `data` implementations to `domain` interfaces, `MainActivity`, nav host, top-level scaffold.
+- `ui`: Compose screens, ViewModels (`StateFlow<UiState>`), design system, string resources, navigation destinations.
+- `domain`: models, repository interfaces, use cases, validators, `DomainResult`/`DomainError`.
+- `data`: Room entities, DAOs, database, mappers, repository implementations, DataStore settings.
+
+MVVM applies per screen: Composable → ViewModel → use case → repository interface. No ViewModel touches a DAO or an entity. `data` and `ui` depend on `domain`; `domain` depends on nothing.
+
+## 7. Data model
+
+### `savings_goals`
+| Column | Type | Rules |
+|---|---|---|
+| `id` | TEXT PK | UUID v4 |
+| `name` | TEXT | trimmed, 1–60 chars, not blank |
+| `target_amount` | INTEGER | `> 0`, `<= 999_999_999_999` |
+| `current_amount` | INTEGER | `>= 0`, default 0, ledger-derived cache |
+| `deadline_epoch_day` | INTEGER NULL | date-only; must be today or later when set |
+| `is_archived` | INTEGER | 0/1, default 0 |
+| `created_at` / `updated_at` | INTEGER | epoch millis UTC |
+
+### `transactions`
+| Column | Type | Rules |
+|---|---|---|
+| `id` | TEXT PK | UUID v4 |
+| `goal_id` | TEXT | FK → `savings_goals(id)`, `ON DELETE RESTRICT`, indexed |
+| `type` | TEXT | `CHECK (type IN ('DEPOSIT','WITHDRAWAL'))` |
+| `amount` | INTEGER | `CHECK (amount > 0)`, overflow-checked |
+| `note` | TEXT NULL | trimmed, ≤ 200 chars |
+| `occurred_at` | INTEGER | epoch millis UTC, user-adjustable |
+| `created_at` | INTEGER | epoch millis UTC |
+| `reversal_of_id` | TEXT NULL | FK → `transactions(id)`, **UNIQUE**, `ON DELETE RESTRICT` |
+
+Indexes: `(goal_id, occurred_at DESC)`, `(occurred_at DESC)`, unique `reversal_of_id`. Foreign keys enabled on every connection. Room schema export on; version 1.
+
+## 8. Financial rules
+
+- Money is `Long` whole rupiah. All arithmetic uses `Math.addExact`/`subtractExact`; `ArithmeticException` maps to `DomainError.Overflow`.
+- Amounts are strictly positive; direction comes from `type`.
+- Balance: `SUM(DEPOSIT) - SUM(WITHDRAWAL)`. `current_amount` is a cache, never an independent truth.
+- Every write is one Room `@Transaction`: insert row(s) → update `current_amount` → assert exactly 1 row updated → commit; any failure rolls back.
+- Balance may never go negative, enforced in domain *and* by `CHECK (current_amount >= 0)`.
+- **Reversals:** reversing a `DEPOSIT` inserts a `WITHDRAWAL` with `reversal_of_id = original.id`, and vice versa. Amount equals the original. Rules:
+  - Cannot reverse a transaction that is already reversed (unique constraint + domain check)
+  - Cannot reverse a reversal
+  - Cannot reverse if it would push the goal below zero (e.g. deposit reversal requires `current_amount >= original.amount`)
+  - Reversal and optional corrected replacement are two separate ledger entries; the replacement is a normal transaction
+- **Goal lifecycle:** goals with any transactions can only be archived. Archived goals reject new transactions and reversals until unarchived. Deposits past `target_amount` are allowed; progress display clamps at 100%.
+- **Total savings** = sum of `current_amount` across active goals; if archived goals hold funds, the dashboard shows them as a separate note.
+- Timestamps stored UTC; displayed in local time. Deadlines are date-only to avoid timezone drift.
+
+## 9. Validation matrix
+
+| Operation | Rules |
+|---|---|
+| Create/edit goal | name 1–60 not blank; target > 0 and ≤ cap; deadline ≥ today if present; edits allowed while archived? **No** — unarchive first |
+| Deposit | goal exists, not archived; amount > 0, ≤ cap; no overflow |
+| Withdrawal | as above, plus amount ≤ `current_amount` |
+| Reverse | original exists; belongs to an active goal; not itself a reversal; not already reversed; resulting balance ≥ 0 |
+| Archive | allowed always; blocks future writes |
+| Delete | not available |
+
+All failures return typed `DomainError` values; the UI renders localized messages, never raw exceptions.
+
+## 10. UI
+
+**Screens**
+- **Dashboard:** total savings, active goal cards (name, balance, remaining, progress bar), archived-funds note, create-goal FAB
+- **Goals:** full list with active/archived filter, sorted by `updated_at` desc
+- **Goal detail:** balance, target, remaining, progress, deadline, deposit/withdraw actions, per-goal history, edit/archive menu
+- **Transaction form:** amount with thousand separators, type toggle, date picker, note, live validation, disabled submit while invalid or saving
+- **History:** global list grouped by date, filter by goal/type, reversal badges and links to originals
+- **Settings:** theme (system/light/dark), language (ID/EN), about, debug-only ledger check
+
+**Design system:** emerald primary, neutral surfaces, Material 3 tokens with dynamic color disabled for brand consistency; 4dp spacing grid; restrained type scale; rounded 12–16dp cards; subtle elevation; edge-to-edge; light/dark parity; 48dp touch targets; content descriptions on all icons; `StateFlow`-driven loading/empty/error states on every screen.
+
+**Language:** `res/values/` = Indonesian (default), `res/values-en/` = English, `locales_config.xml` + `AppCompatDelegate.setApplicationLocales()`. Number/date formatting via locale-aware formatters.
+
+## 11. Testing
+
+- **Domain unit tests:** validation, overflow boundaries, insufficient balance, reversal correctness (including double-reverse and reverse-a-reversal), progress/remaining math, archived rules
+- **Room tests (in-memory):** FK enforcement, CHECK constraints, unique reversal index, atomic write + rollback on injected failure, DAO queries
+- **Repository integration:** ledger-to-cache consistency after mixed sequences
+- **Compose UI tests:** form validation, navigation, state rendering, language/theme switching
+- **End-to-end:** create goal → deposit → withdraw → reverse → verify balances and history
+- **Debug ledger verification:** every goal's `current_amount` recomputed from ledger; mismatch logged loudly
+
+## 12. Four-week roadmap
+
+| Week | Deliverables | Exit criteria |
+|---|---|---|
+| 1 | Gradle setup, four modules, Hilt, Compose theme + tokens, Room schema v1, domain models, navigation shell | App builds; empty screens navigate; schema exports |
+| 2 | DAOs, repositories, use cases, validators, atomic writes, unit + Room tests | Ledger rules proven by tests; no UI required |
+| 3 | Dashboard, goals, detail, forms, history, settings, ViewModels, ID/EN resources | Full workflow usable end to end |
+| 4 | Integration/E2E tests, ledger verification, reversal UX polish, error handling, performance pass, docs, signed release build | Test suite green; release APK installs and passes manual checklist |
+
+## 13. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Cache drift | Single transactional write path + debug verifier + integration tests |
+| Date/timezone bugs | UTC millis storage, date-only deadlines, locale formatters |
+| Compose test flakiness | Semantic test tags, idling resources, few but meaningful UI tests |
+| Locale switch recreation issues | Test theme + language switching explicitly in Week 3 |
+| Week 3 scope creep | Screens locked in this doc; anything new waits for post-MVP |
+
+## 14. Calls made (check these)
+
+1. Plain `Long` rupiah in domain and data instead of a `Money` value class — fewer mapping bugs, less ceremony.
+2. No `app_settings` Room table; theme in DataStore, language in platform locales.
+3. Reversal and corrected replacement are independent ledger entries (no `replaces_id` column).
+4. Goals sorted by `updated_at`; no manual reordering in MVP.
+5. Archived goals cannot be edited until unarchived.
+6. No notifications or deadline reminders in MVP.
+
+## 15. Excluded by design
+
+Rust, JNI, native builds, cross-ABI toolchains, cloud sync, auth, payments, banking, multi-user, recurring transactions, analytics. The `domain` boundary keeps a future native engine possible without restructuring.

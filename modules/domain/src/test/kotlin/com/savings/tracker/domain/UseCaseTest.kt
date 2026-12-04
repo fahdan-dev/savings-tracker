@@ -255,6 +255,34 @@ class DashboardAndArchiveUseCasesTest {
     }
 
     @Test
+    fun `total savings saturates instead of overflowing`() = runTest {
+        repository.goals.value = listOf(
+            SavingsGoal(
+                id = "first",
+                name = "First",
+                targetAmount = Long.MAX_VALUE,
+                currentAmount = Long.MAX_VALUE,
+                deadlineEpochDay = null,
+                isArchived = false,
+                createdAt = time.now,
+                updatedAt = time.now,
+            ),
+            SavingsGoal(
+                id = "second",
+                name = "Second",
+                targetAmount = Long.MAX_VALUE,
+                currentAmount = 1L,
+                deadlineEpochDay = null,
+                isArchived = false,
+                createdAt = time.now,
+                updatedAt = time.now,
+            ),
+        )
+
+        assertEquals(Long.MAX_VALUE, dashboard().first().totalSavings)
+    }
+
+    @Test
     fun `archive always succeeds and unarchive restores writes`() = runTest {
         val goal = createGoal("Goal", 1_000L, null).successOrFail()
 

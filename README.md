@@ -37,6 +37,8 @@ cloud, no network permission — every balance lives on the device.
 - Light/dark/system theme, Indonesian (default) and English
 - IDR or USD display format — cosmetic only, stored amounts are never converted
 - 100% offline, Room/SQLite persistence, no network permission
+- Android cloud backup and device-to-device transfer are disabled, so financial
+  data never leaves the device
 
 ## Project layout
 
@@ -84,6 +86,11 @@ domain rules: positive/capped amounts, valid transaction types, note and name
 lengths, non-negative cached balances, and valid archive flags. Foreign keys are
 enabled on every connection. `reversal_of_id` has a unique index, so a
 transaction can never be reversed twice even under concurrency.
+
+Ledger rows are append-only at the database level: triggers reject any `UPDATE`
+or `DELETE` on `transactions`, so history cannot be rewritten even by a future
+code path. Dashboard and archived-funds totals sum with saturation rather than
+throwing if an extreme aggregate would overflow.
 
 A debug-only startup check recomputes every goal balance from the ledger and
 logs `LEDGER DRIFT` if the cache disagrees. The same check is exposed in

@@ -19,4 +19,22 @@ object Money {
         }
         return total
     }
+
+    /**
+     * Sums display aggregates without throwing. If the total would overflow,
+     * it clamps to [Long.MAX_VALUE] (or [Long.MIN_VALUE] for a negative sum).
+     * A clamped dashboard total is preferable to crashing the UI; individual
+     * goal balances remain exact and overflow-checked.
+     */
+    fun sumSaturating(values: Iterable<Long>): Long {
+        var total = 0L
+        for (value in values) {
+            total = try {
+                add(total, value)
+            } catch (_: ArithmeticException) {
+                return if (value >= 0L) Long.MAX_VALUE else Long.MIN_VALUE
+            }
+        }
+        return total
+    }
 }

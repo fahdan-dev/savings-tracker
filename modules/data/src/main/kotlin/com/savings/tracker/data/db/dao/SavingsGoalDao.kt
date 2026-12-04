@@ -23,9 +23,6 @@ interface SavingsGoalDao {
     @Query("SELECT * FROM savings_goals")
     suspend fun getAll(): List<SavingsGoalEntity>
 
-    @Query("SELECT COALESCE(SUM(current_amount), 0) FROM savings_goals WHERE is_archived = 1")
-    fun observeArchivedFunds(): Flow<Long>
-
     @Query(
         """
         UPDATE savings_goals

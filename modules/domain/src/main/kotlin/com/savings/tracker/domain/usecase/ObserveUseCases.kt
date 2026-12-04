@@ -19,7 +19,7 @@ class ObserveDashboardUseCase @Inject constructor(
     ) { goals, archivedFunds ->
         val active = goals.filter { it.isActive }.sortedByDescending { it.updatedAt }
         DashboardData(
-            totalSavings = Money.sumExact(active.map { it.currentAmount }),
+            totalSavings = Money.sumSaturating(active.map { it.currentAmount }),
             archivedFunds = archivedFunds,
             activeGoals = active,
         )

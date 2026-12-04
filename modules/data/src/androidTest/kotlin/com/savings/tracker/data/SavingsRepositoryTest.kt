@@ -238,6 +238,45 @@ class SavingsRepositoryTest {
     }
 
     @Test
+    fun ledgerRowsCannotBeUpdatedOrDeleted() = runBlocking {
+        val goal = createGoal()
+        val transaction = repository.recordTransaction(
+            goal.id,
+            TransactionType.DEPOSIT,
+            500_000L,
+            null,
+            now,
+            now,
+        ).successOrFail()
+
+        val writable = database.openHelper.writableDatabase
+
+        try {
+            writable.execSQL(
+                "UPDATE transactions SET amount = 1 WHERE id = ?",
+                arrayOf<Any>(transaction.id),
+            )
+            fail("ledger rows must not be updatable")
+        } catch (_: SQLiteException) {
+            // expected
+        }
+
+        try {
+            writable.execSQL(
+                "DELETE FROM transactions WHERE id = ?",
+                arrayOf<Any>(transaction.id),
+            )
+            fail("ledger rows must not be deletable")
+        } catch (_: SQLiteException) {
+            // expected
+        }
+
+        assertEquals(500_000L, repository.getTransaction(transaction.id)!!.amount)
+        assertEquals(1, repository.observeTransactions(goal.id).first().size)
+        assertTrue(repository.verifyLedger().isEmpty())
+    }
+
+    @Test
     fun mixedSequenceKeepsLedgerConsistent() = runBlocking {
         val first = createGoal(name = "First", target = 10_000_000L)
         val second = createGoal(name = "Second", target = 5_000_000L)

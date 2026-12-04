@@ -10,6 +10,7 @@ import com.savings.tracker.data.db.toDomain
 import com.savings.tracker.domain.error.DomainError
 import com.savings.tracker.domain.ledger.LedgerMath
 import com.savings.tracker.domain.model.LedgerMismatch
+import com.savings.tracker.domain.model.Money
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.Transaction
 import com.savings.tracker.domain.model.TransactionType
@@ -45,7 +46,12 @@ class SavingsRepositoryImpl(
         return source.map { transactions -> transactions.map { it.toDomain() } }
     }
 
-    override fun observeArchivedFunds(): Flow<Long> = goalDao.observeArchivedFunds()
+    // Summed in Kotlin so an extreme aggregate saturates instead of making
+    // SQLite's SUM() raise an integer-overflow error.
+    override fun observeArchivedFunds(): Flow<Long> =
+        goalDao.observeAll().map { goals ->
+            Money.sumSaturating(goals.filter { it.isArchived }.map { it.currentAmount })
+        }
 
     override suspend fun getGoal(goalId: String): SavingsGoal? =
         goalDao.getById(goalId)?.toDomain()

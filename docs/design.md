@@ -97,6 +97,8 @@ MVVM applies per screen: Composable → ViewModel → use case → repository in
 
 Indexes: `(goal_id, occurred_at DESC)`, `(occurred_at DESC)`, unique `reversal_of_id`. Foreign keys enabled on every connection. Room schema export on; version 1.
 
+`transactions` is append-only at the database level: `BEFORE UPDATE` and `BEFORE DELETE` triggers raise `ABORT`, so even a future DAO cannot rewrite history. Triggers are refreshed on every database open so definition changes reach existing installs without a schema version bump.
+
 ## 8. Financial rules
 
 - Money is `Long` whole rupiah. All arithmetic uses `Math.addExact`/`subtractExact`; `ArithmeticException` maps to `DomainError.Overflow`.
@@ -110,7 +112,7 @@ Indexes: `(goal_id, occurred_at DESC)`, `(occurred_at DESC)`, unique `reversal_o
   - Cannot reverse if it would push the goal below zero (e.g. deposit reversal requires `current_amount >= original.amount`)
   - Reversal and optional corrected replacement are two separate ledger entries; the replacement is a normal transaction
 - **Goal lifecycle:** goals with any transactions can only be archived. Archived goals reject new transactions and reversals until unarchived. Deposits past `target_amount` are allowed; progress display clamps at 100%.
-- **Total savings** = sum of `current_amount` across active goals; if archived goals hold funds, the dashboard shows them as a separate note.
+- **Total savings** = sum of `current_amount` across active goals; if archived goals hold funds, the dashboard shows them as a separate note. Cross-goal display totals use saturating addition (`Long.MAX_VALUE`/`Long.MIN_VALUE`) so an extreme aggregate cannot crash the dashboard; per-goal balances remain exact and overflow-checked.
 - Timestamps stored UTC; displayed in local time. Deadlines are date-only to avoid timezone drift.
 
 ## 9. Validation matrix

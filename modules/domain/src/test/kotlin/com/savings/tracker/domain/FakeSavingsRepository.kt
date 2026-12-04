@@ -3,6 +3,7 @@ package com.savings.tracker.domain
 import com.savings.tracker.domain.error.DomainError
 import com.savings.tracker.domain.ledger.LedgerMath
 import com.savings.tracker.domain.model.LedgerMismatch
+import com.savings.tracker.domain.model.Money
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.Transaction
 import com.savings.tracker.domain.model.TransactionType
@@ -29,7 +30,9 @@ class FakeSavingsRepository : SavingsRepository {
         }
 
     override fun observeArchivedFunds(): Flow<Long> =
-        goals.map { list -> list.filter { it.isArchived }.sumOf { it.currentAmount } }
+        goals.map { list ->
+            Money.sumSaturating(list.filter { it.isArchived }.map { it.currentAmount })
+        }
 
     override suspend fun getGoal(goalId: String): SavingsGoal? =
         goals.value.firstOrNull { it.id == goalId }

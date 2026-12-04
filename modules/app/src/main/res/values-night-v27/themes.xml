@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- windowLightNavigationBar was added in API 27. -->
+    <style name="Theme.SavingsTracker" parent="Theme.SavingsTracker.Base">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

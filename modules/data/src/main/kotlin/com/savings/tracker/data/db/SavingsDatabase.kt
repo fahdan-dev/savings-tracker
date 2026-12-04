@@ -70,30 +70,56 @@ abstract class SavingsDatabase : RoomDatabase() {
             END
             """.trimIndent(),
             """
-            CREATE TRIGGER IF NOT EXISTS trg_transactions_update
+            CREATE TRIGGER IF NOT EXISTS trg_transactions_block_update
             BEFORE UPDATE ON transactions
             FOR EACH ROW
-            WHEN NEW.amount <= 0
-              OR NEW.amount > 999999999999
-              OR NEW.type NOT IN ('DEPOSIT', 'WITHDRAWAL')
-              OR (NEW.note IS NOT NULL AND length(trim(NEW.note)) > 200)
-              OR NEW.reversal_of_id = NEW.id
             BEGIN
-                SELECT RAISE(ABORT, 'invalid transaction');
+                SELECT RAISE(ABORT, 'transactions are immutable');
+            END
+            """.trimIndent(),
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_transactions_block_delete
+            BEFORE DELETE ON transactions
+            FOR EACH ROW
+            BEGIN
+                SELECT RAISE(ABORT, 'transactions are immutable');
             END
             """.trimIndent(),
         )
 
+        /**
+         * Dropped before recreation so definition changes reach databases
+         * created by earlier builds: `CREATE TRIGGER IF NOT EXISTS` alone
+         * would keep the old body. `trg_transactions_update` is the legacy
+         * validation trigger replaced by `trg_transactions_block_update`.
+         */
+        private val TRIGGER_NAMES: List<String> = listOf(
+            "trg_savings_goals_insert",
+            "trg_savings_goals_update",
+            "trg_transactions_insert",
+            "trg_transactions_update",
+            "trg_transactions_block_update",
+            "trg_transactions_block_delete",
+        )
+
+        private fun installTriggers(db: SupportSQLiteDatabase) {
+            TRIGGER_NAMES.forEach { db.execSQL("DROP TRIGGER IF EXISTS $it") }
+            TRIGGERS.forEach(db::execSQL)
+        }
+
         val CALLBACK: Callback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
-                TRIGGERS.forEach(db::execSQL)
+                installTriggers(db)
             }
 
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
                 // Foreign keys must be enabled on every connection.
                 db.execSQL("PRAGMA foreign_keys = ON")
+                // Triggers live outside Room's schema, so refresh them on every
+                // open to upgrade databases created by older app versions.
+                installTriggers(db)
             }
         }
 

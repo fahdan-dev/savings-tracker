@@ -1,5 +1,7 @@
 # Savings Tracker
 
+[![MIT License](https://img.shields.io/badge/License-MIT-006C4C)](LICENSE)
+
 An offline-only Android app for tracking personal savings goals. No account, no
 cloud, no network permission — every balance lives on the device.
 
@@ -174,4 +176,4 @@ editing/deletion, and native/JNI code.
 
 ## License
 
-[MIT](LICENSE)
+Licensed under the [MIT License](LICENSE).

@@ -7,13 +7,17 @@ cloud, no network permission — every balance lives on the device.
 
 ## Screenshots
 
-| Dashboard | Goals | History |
-|---|---|---|
-| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Goals](docs/screenshots/02-goals.png) | ![History](docs/screenshots/03-history.png) |
+<p align="center">
+  <a href="docs/screenshots/01-dashboard.png"><img src="docs/screenshots/01-dashboard.png" width="32%" alt="Dashboard showing total savings and progress toward two goals"></a>
+  <a href="docs/screenshots/02-goals.png"><img src="docs/screenshots/02-goals.png" width="32%" alt="Goals with deadlines, progress bars, and an archived goal"></a>
+  <a href="docs/screenshots/05-goal-detail.png"><img src="docs/screenshots/05-goal-detail.png" width="32%" alt="Japan Trip goal with its balance, deadline, and transaction history"></a>
+</p>
 
-| Goal detail | Settings |
-|---|---|
-| ![Goal detail](docs/screenshots/05-goal-detail.png) | ![Settings](docs/screenshots/04-settings.png) |
+<p align="center">
+  <a href="docs/screenshots/06-cash-in.png"><img src="docs/screenshots/06-cash-in.png" width="32%" alt="Cash in form with an amount, date, and note"></a>
+  <a href="docs/screenshots/03-history.png"><img src="docs/screenshots/03-history.png" width="32%" alt="History showing deposits and withdrawals grouped by date"></a>
+  <a href="docs/screenshots/04-settings.png"><img src="docs/screenshots/04-settings.png" width="32%" alt="Settings for theme, currency, and language"></a>
+</p>
 
 ## Where to look
 

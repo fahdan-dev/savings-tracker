@@ -174,7 +174,7 @@ editing/deletion, and native/JNI code.
 
 ## MIT License
 
-    Copyright (c) 2026 Athala
+    Copyright (c) 2026 Fazuki
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal

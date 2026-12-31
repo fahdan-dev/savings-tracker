@@ -33,6 +33,13 @@ android {
         }
     }
 
+    // In-app language switching works offline, even from an app bundle.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (keystorePropertiesFile.exists()) {

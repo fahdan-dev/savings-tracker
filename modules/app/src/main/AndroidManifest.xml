@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- API 33 opts in to platform back and locale APIs. On API 26–32 the
+         AndroidX back dispatcher and the in-app language switch remain available. -->
     <application
+        tools:targetApi="33"
         android:name=".SavingsApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

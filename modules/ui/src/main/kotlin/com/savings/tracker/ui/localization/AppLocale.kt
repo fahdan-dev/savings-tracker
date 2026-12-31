@@ -1,5 +1,6 @@
 package com.savings.tracker.ui.localization
 
+import android.annotation.SuppressLint
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -26,9 +27,7 @@ fun ProvideAppLocale(language: AppLanguage, content: @Composable () -> Unit) {
     val locale = remember(language) { Locale.forLanguageTag(language.tag) }
     val base = LocalConfiguration.current
     val configuration = remember(base, locale) {
-        Configuration(base).apply {
-            setLocale(locale)
-        }
+        localizedConfiguration(base, locale)
     }
     val localizedContext = remember(context, configuration) {
         val localizedResources: Resources = context
@@ -44,3 +43,9 @@ fun ProvideAppLocale(language: AppLanguage, content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+// Library lint cannot inspect :app's bundle.language.enableSplit = false.
+// The application always packages both translations for offline switching.
+@SuppressLint("AppBundleLocaleChanges")
+private fun localizedConfiguration(base: Configuration, locale: Locale) =
+    Configuration(base).apply { setLocale(locale) }

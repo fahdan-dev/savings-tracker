@@ -75,6 +75,21 @@ class SettingsViewModelTest {
         assertEquals(listOf(AppLanguage.ENGLISH), settings.languageWrites)
     }
 
+    @Test
+    fun failedPreferenceWriteCanBeRetried() {
+        val settings = FakeSettingsRepository()
+        val viewModel = createViewModel(settings)
+        settings.failWrite = true
+        viewModel.setCurrency(Currency.USD)
+        assertEquals(true, viewModel.writeFailed.value)
+        assertEquals(emptyList<Currency>(), settings.currencyWrites)
+
+        settings.failWrite = false
+        viewModel.setCurrency(Currency.USD)
+        assertEquals(false, viewModel.writeFailed.value)
+        assertEquals(listOf(Currency.USD), settings.currencyWrites)
+    }
+
     private fun createViewModel(settings: FakeSettingsRepository) = SettingsViewModel(
         observeThemeMode = ObserveThemeModeUseCase(settings),
         observeCurrency = ObserveCurrencyUseCase(settings),
@@ -87,6 +102,7 @@ class SettingsViewModelTest {
 }
 
 internal class FakeSettingsRepository : SettingsRepository {
+    var failWrite = false
     val themeWrites = mutableListOf<ThemeMode>()
     val currencyWrites = mutableListOf<Currency>()
     val languageWrites = mutableListOf<AppLanguage>()
@@ -105,6 +121,7 @@ internal class FakeSettingsRepository : SettingsRepository {
     }
 
     override suspend fun setCurrency(currency: Currency) {
+        if (failWrite) throw java.io.IOException("test storage failure")
         currencyWrites += currency
         currencyState.value = currency
     }

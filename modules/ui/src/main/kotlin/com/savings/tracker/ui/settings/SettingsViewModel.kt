@@ -65,23 +65,25 @@ class SettingsViewModel @Inject constructor(
     private val _ledgerCheck = MutableStateFlow<LedgerCheckState>(LedgerCheckState.Idle)
     val ledgerCheck: StateFlow<LedgerCheckState> = _ledgerCheck.asStateFlow()
 
-    fun setThemeMode(mode: ThemeMode) {
+    private val _writeFailed = MutableStateFlow(false)
+    val writeFailed: StateFlow<Boolean> = _writeFailed.asStateFlow()
+
+    private fun savePreference(write: suspend () -> Unit) {
         viewModelScope.launch {
-            setThemeModeUseCase(mode)
+            _writeFailed.value = try {
+                write()
+                false
+            } catch (_: java.io.IOException) {
+                true
+            }
         }
     }
 
-    fun setCurrency(currency: Currency) {
-        viewModelScope.launch {
-            setCurrencyUseCase(currency)
-        }
-    }
+    fun setThemeMode(mode: ThemeMode) = savePreference { setThemeModeUseCase(mode) }
 
-    fun setLanguage(language: AppLanguage) {
-        viewModelScope.launch {
-            setLanguageUseCase(language)
-        }
-    }
+    fun setCurrency(currency: Currency) = savePreference { setCurrencyUseCase(currency) }
+
+    fun setLanguage(language: AppLanguage) = savePreference { setLanguageUseCase(language) }
 
     fun runLedgerCheck() {
         if (_ledgerCheck.value == LedgerCheckState.Checking) return

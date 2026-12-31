@@ -14,6 +14,11 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    sourceSets["test"].assets.srcDir("schemas")
+    // Run the same repository contract on a disposable host Android runtime.
+    sourceSets["test"].java.srcDir("src/androidTest/kotlin")
+    sourceSets["androidTest"].assets.srcDir("schemas")
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -27,6 +32,10 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxHeapSize = "640m"
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        }
     }
 }
 
@@ -55,6 +64,10 @@ dependencies {
     ksp(libs.room.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.room.testing)
+    testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
 
     androidTestImplementation(libs.androidx.junit)

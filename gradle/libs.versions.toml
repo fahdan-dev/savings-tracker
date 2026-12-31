@@ -22,6 +22,7 @@ androidxTestRunner = "1.6.2"
 espresso = "3.6.1"
 
 [libraries]
+robolectric = { module = "org.robolectric:robolectric", version = "4.14.1" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }

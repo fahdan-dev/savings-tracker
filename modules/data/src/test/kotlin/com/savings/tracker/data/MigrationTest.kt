@@ -1,5 +1,10 @@
 package com.savings.tracker.data
 
+import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import com.savings.tracker.domain.model.DashboardData
 import android.content.Context
 import androidx.room.Room
 import androidx.room.migration.Migration
@@ -115,6 +120,84 @@ class MigrationTest {
             assertEquals(0, it.getInt(0))
         }
         assertTrue(repo.verifyLedger().isEmpty())
+    }
+
+    @Test fun matchingNetCannotHideAReversalAcrossGoals() = runBlocking {
+        legacy()
+        context.openOrCreateDatabase(name, 0, null).use { db ->
+            // This satisfies the original FK, unique index, sign and cached balance.
+            db.execSQL("INSERT INTO transactions VALUES('bad','a','WITHDRAWAL',42,NULL,250,250,'t4')")
+            db.execSQL("UPDATE savings_goals SET current_amount=58 WHERE id='a'")
+        }
+        val before = originalRows()
+        val repo = open()
+        assertTrue(runCatching { repo.verifyLedger() }.exceptionOrNull() is IllegalStateException)
+        assertEquals(DomainError.LedgerDrift, repo.confirmCurrency("a", Currency.USD).errorOrNull())
+        assertNull(repo.getGoal("a")!!.currency)
+        assertEquals(before, originalRows())
+    }
+
+    @Test fun wholeDollarMatrixSurvivesCancellationRetryAndRepeatedOpening() = runBlocking {
+        legacy(false)
+        val amounts = listOf(1L, 10L, 100L, 150L, 1000L, Currency.IDR.maxMinor)
+        context.openOrCreateDatabase(name, 0, null).use { db ->
+            amounts.forEachIndexed { i, n ->
+                db.execSQL("INSERT INTO savings_goals VALUES('g$i','Item$i',$n,$n,1,${i % 2},1,2)")
+                db.execSQL("INSERT INTO transactions VALUES('t$i','g$i','DEPOSIT',$n,'note',1,2,NULL)")
+            }
+            db.execSQL("INSERT INTO savings_goals VALUES('empty','Empty',1,0,NULL,0,2,2)")
+            db.execSQL("INSERT INTO savings_goals VALUES('idr','Local',2000,10,NULL,0,3,4)")
+            db.execSQL("INSERT INTO transactions VALUES('local','idr','DEPOSIT',10,NULL,4,5,NULL)")
+        }
+        val old = originalRows()
+        val preferences = SettingsRepositoryImpl(context)
+        preferences.setCurrency(Currency.USD)
+        val first = open()
+        assertTrue(first.observeGoals().first().all { it.currency == null })
+        room!!.close()
+        val repo = open()
+        assertEquals(old, originalRows())
+        try {
+            room!!.withTransaction {
+                check(repo.confirmCurrency("g0", Currency.USD) is DomainResult.Success)
+                throw CancellationException("cancel conversion")
+            }
+        } catch (e: CancellationException) {
+            assertEquals("cancel conversion", e.message)
+        }
+        assertNull(repo.getGoal("g0")!!.currency)
+        assertEquals(1L, repo.getTransaction("t0")!!.amount)
+        assertEquals(old, originalRows())
+        val contenders = List(2) { async { repo.confirmCurrency("g0", Currency.USD) } }.awaitAll()
+        assertEquals(1, contenders.count { it is DomainResult.Success })
+        assertEquals(1, contenders.count { it.errorOrNull() == DomainError.CurrencyMismatch })
+        for (i in 1..amounts.lastIndex) check(repo.confirmCurrency("g$i", Currency.USD) is DomainResult.Success)
+        check(repo.confirmCurrency("empty", Currency.USD) is DomainResult.Success)
+        check(repo.confirmCurrency("idr", Currency.IDR) is DomainResult.Success)
+        repeat(2) {
+            room!!.close()
+            val reopened = open()
+            assertEquals(100L, reopened.getGoal("empty")!!.targetAmount)
+            assertEquals(0L, reopened.getGoal("empty")!!.currentAmount)
+            assertEquals(10L, reopened.getTransaction("local")!!.amount)
+            amounts.forEachIndexed { i, n ->
+                val goal = reopened.getGoal("g$i")!!
+                assertEquals(n * 100, goal.currentAmount)
+                assertEquals(n * 100, goal.targetAmount)
+                assertEquals(n * 100, reopened.getTransaction("t$i")!!.amount)
+                assertEquals(i % 2 == 1, goal.isArchived)
+                assertEquals(1L, goal.deadlineEpochDay)
+                assertEquals(2L, goal.updatedAt)
+                assertEquals(DomainError.CurrencyMismatch, reopened.confirmCurrency(goal.id, Currency.USD).errorOrNull())
+                assertEquals(DomainError.CurrencyMismatch, reopened.confirmCurrency(goal.id, Currency.IDR).errorOrNull())
+            }
+            assertTrue(reopened.verifyLedger().isEmpty())
+            val totals = DashboardData.from(reopened.observeGoals().first())
+            assertEquals(110100.toBigInteger(), totals.totalSavings[Currency.USD])
+            assertEquals(10.toBigInteger(), totals.totalSavings[Currency.IDR])
+            assertEquals(((Currency.IDR.maxMinor + 160) * 100).toBigInteger(), totals.archivedFunds[Currency.USD])
+            assertEquals(old.takeLast(7), originalRows().takeLast(7))
+        }
     }
 
     @Test fun emptyUpgrade() = runBlocking {

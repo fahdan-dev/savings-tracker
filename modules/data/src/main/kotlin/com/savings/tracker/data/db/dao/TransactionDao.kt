@@ -47,6 +47,13 @@ interface TransactionDao {
             t.type NOT IN ('DEPOSIT','WITHDRAWAL') OR typeof(t.amount) != 'integer' OR t.amount <= 0
             OR (g.currency='USD' AND t.calendar_day IS NULL AND (u.cents IS NULL OR u.cents != t.amount*100))
             OR (u.cents IS NOT NULL AND (g.currency IS NOT 'USD' OR t.calendar_day IS NOT NULL))
+            OR (t.reversal_of_id IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM transactions original
+                LEFT JOIN legacy_usd mapped ON mapped.id=original.id
+                WHERE original.id=t.reversal_of_id AND original.goal_id=t.goal_id
+                    AND original.reversal_of_id IS NULL AND original.type!=t.type
+                    AND COALESCE(mapped.cents,original.amount)=COALESCE(u.cents,t.amount)
+            ))
           ) THEN 1 ELSE 0 END) AS invalid
         FROM savings_goals g
         LEFT JOIN transactions t ON g.id=t.goal_id

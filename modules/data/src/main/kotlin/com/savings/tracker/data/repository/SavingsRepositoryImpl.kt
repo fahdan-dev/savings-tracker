@@ -76,7 +76,7 @@ class SavingsRepositoryImpl(
             val entries = transactionDao.forGoal(goalId)
             if (old.currentAmount < 0 || old.targetAmount !in 1..Money.MAX_AMOUNT ||
                 entries.any { it.row.amount !in 1..Money.MAX_AMOUNT || it.row.calendarDay != null } ||
-                exactTotal(entries) != old.currentAmount.toBigInteger()
+                !validReversals(entries) || exactTotal(entries) != old.currentAmount.toBigInteger()
             ) return@withTransaction DomainResult.Failure(DomainError.LedgerDrift)
 
             val target = Money.fromWhole(old.targetAmount, currency)
@@ -89,6 +89,20 @@ class SavingsRepositoryImpl(
             }
             check(exactTotal(transactionDao.forGoal(goalId)) == balance.minor.toBigInteger())
             DomainResult.Success(Unit)
+        }
+    }
+
+    // A v1 foreign key only proves that the referenced entry exists. A
+    // matching net balance alone cannot prove that it really was reversed.
+    private suspend fun validReversals(rows: List<Entry>): Boolean {
+        if (rows.none { it.row.reversalOfId != null }) return true
+        val byId = rows.associateBy { it.row.id }
+        return rows.all { entry ->
+            currentCoroutineContext().ensureActive()
+            val id = entry.row.reversalOfId ?: return@all true
+            val original = byId[id] ?: return@all false
+            original.row.reversalOfId == null && original.row.type != entry.row.type &&
+                (original.cents ?: original.row.amount) == (entry.cents ?: entry.row.amount)
         }
     }
 
@@ -279,7 +293,9 @@ class SavingsRepositoryImpl(
         val groups = transactionDao.all().groupBy { it.row.goalId }
         return goalDao.getAll().mapNotNull { goal ->
             currentCoroutineContext().ensureActive()
-            val exact = exactTotal(groups[goal.id].orEmpty())
+            val entries = groups[goal.id].orEmpty()
+            check(validReversals(entries))
+            val exact = exactTotal(entries)
             check(goal.currentAmount >= 0)
             if (goal.currentAmount.toBigInteger() == exact) null else LedgerMismatch(
                 goal.id, goal.name, goal.currentAmount, exact, goal.currency?.let(Currency::valueOf),

@@ -99,6 +99,29 @@ class SavingsJourneyTest {
         }
     }
 
+    @Test fun repeatNavigationAndRecreateWithAnUnfinishedDraft() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            repeat(3) {
+                find(hasText("Belum ada tujuan"))
+                tap("Riwayat")
+                find(hasText("Riwayat"))
+                tap("Beranda")
+            }
+            icon("Buat tujuan")
+            field(0, "Draft")
+            tap("USD ($)")
+            field(1, "123,45")
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            scenario.recreate()
+            find(hasText("Draft") and hasSetTextAction())
+            find(hasText("123,45") and hasSetTextAction())
+            find(hasText("Simpan")).assertIsEnabled()
+            icon("Kembali")
+            find(hasText("Belum ada tujuan"))
+        }
+    }
+
     @Test fun renameAnOverdueGoal() {
         val app = RuntimeEnvironment.getApplication() as SavingsApplication
         runBlocking { app.verifyLedger() } // Wait for the disposable schema before seeding.

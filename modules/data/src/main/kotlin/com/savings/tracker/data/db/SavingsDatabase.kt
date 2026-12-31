@@ -50,10 +50,10 @@ abstract class SavingsDatabase : RoomDatabase() {
             OR NEW.is_archived NOT IN (0, 1) OR NEW.currency NOT IN ('IDR', 'USD')
         """.trimIndent()
 
-        private fun installTriggers(db: SupportSQLiteDatabase) {
+        private val triggers = buildMap {
             fun guard(name: String, event: String, condition: String = "1") {
-                db.execSQL("DROP TRIGGER IF EXISTS trg_$name")
-                db.execSQL(
+                put(
+                    "trg_$name",
                     """CREATE TRIGGER trg_$name BEFORE $event FOR EACH ROW
                        WHEN $condition BEGIN SELECT RAISE(ABORT, 'invalid $name'); END""",
                 )
@@ -86,10 +86,35 @@ abstract class SavingsDatabase : RoomDatabase() {
                     WHERE t.id=NEW.id AND g.currency='USD' AND t.calendar_day IS NULL
                     AND t.amount BETWEEN 1 AND $idr AND NEW.cents=t.amount*100)
             """)
-            db.execSQL("DROP TRIGGER IF EXISTS trg_transactions_update")
             for (table in listOf("transactions", "legacy_usd")) {
                 guard(table + "_block_update", "UPDATE ON $table")
                 guard(table + "_block_delete", "DELETE ON $table")
+            }
+        }
+
+        // Room does not validate triggers. Compare their complete definitions so a
+        // missing or stale guard is repaired without rewriting a healthy schema.
+        private fun installTriggers(db: SupportSQLiteDatabase) {
+            val installed = buildMap {
+                db.query("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").use { cursor ->
+                    while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1))
+                }
+            }
+            val stale = triggers.filter { (name, sql) -> installed[name] != sql }
+            val obsolete = "trg_transactions_update" in installed
+            if (stale.isEmpty() && !obsolete) return
+
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) db.beginTransaction()
+            try {
+                if (obsolete) db.execSQL("DROP TRIGGER IF EXISTS trg_transactions_update")
+                for ((name, sql) in stale) {
+                    db.execSQL("DROP TRIGGER IF EXISTS $name")
+                    db.execSQL(sql)
+                }
+                if (ownTransaction) db.setTransactionSuccessful()
+            } finally {
+                if (ownTransaction) db.endTransaction()
             }
         }
 
@@ -103,15 +128,7 @@ abstract class SavingsDatabase : RoomDatabase() {
                 super.onOpen(db)
                 // Foreign keys must be enabled on every connection.
                 db.execSQL("PRAGMA foreign_keys = ON")
-                // Trigger definitions are outside Room's schema. Never leave a
-                // partially refreshed set of protections if opening fails.
-                db.beginTransaction()
-                try {
-                    installTriggers(db)
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
-                }
+                installTriggers(db)
             }
         }
 

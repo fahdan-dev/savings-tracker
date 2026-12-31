@@ -5,6 +5,8 @@ to go deeper.
 
 | Document | What it covers |
 |---|---|
+| [Stabilization](stabilization.md) | Current checks, upgrade constraints and test scope |
+| [Changelog](../CHANGELOG.md) | Release notes and upgrade precautions |
 | [Phase 1](phase-1.md) | Monetary input, currency confirmation, migration, verification and test evidence |
 | [Design](design.md) | Product intent, users, data model, financial rules, UI, testing, roadmap |
 | [Manual test checklist](manual-test-checklist.md) | Step-by-step QA script for a device |

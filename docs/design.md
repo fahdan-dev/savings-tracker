@@ -1,7 +1,9 @@
 # Savings Tracker — Android Design
 
 **Original design** 2026-12-02. [Phase 1 decisions and verification](phase-1.md) supersede earlier assumptions.
-**Status:** Shipped MVP
+**Status:** Original MVP reference. See the [stabilization addendum](stabilization.md) for the current implementation.
+
+The current v2 storage layer keeps immutable ledger rows, maps confirmed legacy whole dollars to cents and checks reversal references even when totals agree. Database open verifies complete trigger definitions, repairing differences in a transaction. The app bundles Indonesian and English resources. Release builds require explicit private signing to produce a signed APK.
 **Scope:** MVP, 4 weeks
 
 ---

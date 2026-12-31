@@ -5,7 +5,17 @@ cloud, no network permission — every balance lives on the device.
 
 [Design doc](docs/design.md) · [Docs index](docs/README.md) · [Manual test checklist](docs/manual-test-checklist.md)
 
+[Phase 1 stabilization](docs/stabilization.md) · [Unreleased changes](CHANGELOG.md)
+
+## Install v1.1
+
+[Download the signed APK and verify its checksum](https://github.com/fahdan-dev/savings-tracker/releases/tag/v1.1). This optimized build uses the existing Android debug certificate for personal sideloading. It is unsuitable for Play Store distribution. Keep a copy of important records before upgrading. Do not uninstall an existing copy to resolve a signing mismatch.
+
+On first opening older goals, check their history and choose the original unit. A balance of 100 becomes Rp 100 when confirmed as IDR or $100.00 when confirmed as whole USD. This choice is permanent. Leave uncertain histories unassigned.
+
 ## Screenshots
+
+These images show the original MVP before per-goal currency confirmation.
 
 <p align="center">
   <a href="docs/screenshots/01-dashboard.png"><img src="docs/screenshots/01-dashboard.png" width="32%" alt="Dashboard showing total savings and progress toward two goals"></a>
@@ -36,13 +46,12 @@ cloud, no network permission — every balance lives on the device.
 - Multiple savings goals with target amounts and optional deadlines
 - Append-only ledger of **cash in** and **cash out** entries, with reversals
 - Ledger-derived, transactionally cached balances
-- Dashboard total, per-goal progress, global and per-goal history
-- Archive/unarchive goals; archived goals reject new writes
+- Separate dashboard totals by currency, per-goal progress, global and per-goal history
+- Archive and restore goals. Archived goals reject new entries
 - Light/dark/system theme, Indonesian (default) and English
 - Per-goal IDR or USD with separate totals and [explicit legacy confirmation](docs/phase-1.md)
 - 100% offline, Room/SQLite persistence, no network permission
-- Android cloud backup and device-to-device transfer are disabled, so financial
-  data never leaves the device
+- Android cloud backup and device-to-device transfer are disabled
 
 ## Project layout
 
@@ -97,6 +106,8 @@ code path. A single goal snapshot produces exact `BigInteger` active and archive
 totals for each confirmed currency. Unconfirmed balances are flagged and excluded.
 Verification reads one aggregate snapshot, with an exact fallback on SQLite integer overflow.
 
+A reversal must link to an original entry of the same goal and effective amount in the opposite direction. The verifier rejects inconsistent links even when totals agree. Database open compares stored trigger definitions and transactionally repairs missing or stale guards.
+
 A debug-only startup check recomputes every goal balance from the ledger and
 logs `LEDGER DRIFT` if the cache disagrees. The same check is exposed in
 Settings on debug builds.
@@ -112,28 +123,22 @@ Settings on debug builds.
 ## Build
 
 ```powershell
-# Point Gradle at your SDK (or set ANDROID_HOME)
-# sdk.dir=C\:\\Users\\you\\AppData\\Local\\Android\\Sdk
-#   in local.properties
-
-.\gradlew.bat :domain:test
-.\gradlew.bat :ui:testDebugUnitTest
-.\gradlew.bat :app:assembleDebug
+# Set ANDROID_HOME or put the SDK directory in local.properties (sdk.dir).
+.\gradlew.bat :domain:test :data:testDebugUnitTest :ui:testDebugUnitTest :app:testDebugUnitTest
+.\gradlew.bat :app:assembleDebug :app:lintDebug :data:lintDebug :ui:lintDebug
 ```
 
-The debug APK is written to `modules/app/build/outputs/apk/debug/app-debug.apk`.
+Debug builds use `com.savings.tracker.debug`. The APK is written to
+`modules/app/build/outputs/apk/debug/app-debug.apk`. Installing it can update
+an existing debug copy. Use disposable data for testing.
 
-`.\gradlew.bat :app:assembleRelease` produces an installable release APK. If a
-`keystore.properties` file exists at the repo root, it is used; otherwise the
-release build falls back to debug signing so the APK still installs. Create
-`keystore.properties` for a real release:
-
-```properties
-storeFile=release.jks
-storePassword=...
-keyAlias=...
-keyPassword=...
-```
+`.\gradlew.bat :app:assembleRelease` runs R8 and resource shrinking. With no
+private `keystore.properties` file the output is **unsigned**. For distribution,
+supply the existing authorized signing material privately via `storeFile`,
+`storePassword`, `keyAlias` and `keyPassword` in that file. Never commit
+secrets. The personal sideload release uses explicit signing outside the checkout. Check signing continuity and
+the upgrade path on a disposable installation before publishing. Do not
+uninstall a live copy to work around a signature mismatch.
 
 ## Tests
 
@@ -160,8 +165,7 @@ Manual end-to-end checklist: [`docs/manual-test-checklist.md`](docs/manual-test-
 - Default resources are Indonesian; `values-en` is English.
 - Language is applied through a Compose-provided `Context`/`Configuration`
   ([`AppLocale.kt`](modules/ui/src/main/kotlin/com/savings/tracker/ui/localization/AppLocale.kt)),
-  so switching language does not recreate the activity and causes no blank/black
-  frame.
+  with both languages packaged for offline use.
 - Settings chooses the initial currency for new goals. Each goal owns an immutable
   IDR or USD unit. Enter whole rupiah or up to two fractional digits in USD.
   English uses `1,234.56` and Indonesian uses `1.234,56`. Pasted invalid values

@@ -86,3 +86,14 @@ Repeat in Indonesian and English, light and dark themes, and with larger text at
 - [ ] On a disposable v1 installation, record synthetic IDR and whole-dollar goals, reversal links, archive flags and settings. Take an emulator snapshot before upgrading with the same signing key.
 - [ ] After upgrading, verify unconfirmed goals show neutral values even with USD as the default. No edits, deposits or reversals may bypass confirmation. Preview both choices, leave and reopen without confirming.
 - [ ] Confirm 100 whole dollars as $100.00 and 100 rupiah as Rp 100 on separate goals. Check history, settings, timestamps, archived balances and the debug ledger check after restart. Restore the emulator snapshot to repeat. Never downgrade a live v2 database.
+
+## Phase 1 release checks on disposable installations
+
+- [ ] Confirm isolated package IDs, certificates and fresh application data before starting. Use only synthetic records. A signing mismatch stops the test.
+- [ ] Exercise API 26 and a current API. Verify themed and round icons, back navigation, both languages offline after bundle installation and settings write failure followed by retry.
+- [ ] Upgrade a v1 fixture with 1, 10, 100, 150 and 1,000 whole USD. Expect 100, 1,000, 10,000, 15,000 and 100,000 cents after explicit confirmation. Confirm IDR separately. Verify empty, archived, overdue, completed and very large balances.
+- [ ] Cancel and retry. Reopen twice. Verify no rescaling, intact dates, IDs, links, original amounts, separate totals, SQLite integrity and foreign keys. Do not confirm an ambiguous mixed-unit history.
+- [ ] Switch tabs repeatedly with rapid saves and reversals. Background, recreate and rotate with an unfinished decimal draft. Verify single delivery and correct details after return.
+- [ ] In an isolated fixture interrupt before and just after commit. Reopen and inspect history before any retry. Check pre-commit rollback and durable committed amounts.
+- [ ] Compare cold, warm and hot launches under the same conditions. Separate first install and migration. Record initial and usable display separately. Watch memory, temperature, jank and responsiveness during a bounded session.
+- [ ] Validate signing continuity and an upgrade on a disposable installation before any distribution. Never clear a live database or reinstall over it for testing.

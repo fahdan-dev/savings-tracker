@@ -1,5 +1,7 @@
 # Phase 1 correctness and migration report
 
+This records the initial implementation at `b39f34e`. The [v1.1 stabilization addendum](stabilization.md) supersedes its version, warning counts, test totals, signing guidance and readiness assessment.
+
 ## Scope and baseline
 
 This is a development build of Savings Tracker 1.0.1 (code 2), package `com.savings.tracker`. The app still uses the original four modules, Kotlin 2.1.20, Hilt, Jetpack Compose and Material 3, Room 2.7.1, and DataStore. The build used JDK 17.0.21, Gradle 8.11.1, AGP 8.9.2, min SDK 26 and compile/target SDK 35. Robolectric 4.14.1 is a host-test dependency only. The debug variant uses `com.savings.tracker.debug` and `1.0.1-debug`. No version bump or release was prepared.
@@ -95,7 +97,7 @@ A second run with the test tasks forced to execute and the Gradle build cache di
 
 The captured plan for the actual audit scans goals via the primary-key index and searches transactions via `index_transactions_goal_id_occurred_at` and the cents mapping via its primary key. No extra index was needed for verification. History's calendar expression can still require a sort.
 
-## Test evidence
+## Initial test evidence
 
 | Layer | Baseline | Passing tests | Coverage |
 |---|---:|---:|---|
@@ -114,7 +116,7 @@ SHA-256 `2d5f5b63b798b63779e28196c89f53b42f73d2c5d3765045c94b5c78ce92f170`
 
 ### Development decision
 
-The host evidence supports Phase 2 development on this branch. Treat release readiness as a separate decision after disposable emulator upgrade and interaction checks. No live data has been upgraded.
+The initial host results supported further Phase 1 validation. Treat release readiness as a separate decision after disposable emulator upgrade and interaction checks. No live data has been upgraded.
 
 The old saturation assertions were replaced with exact values above Long range. The existing USD formatting assertion still expects $1,234.00 with the corresponding input now expressed as 123,400 cents. Existing archive checks now read the per-currency snapshot. No failing tests were removed.
 
@@ -141,6 +143,6 @@ Use JDK 17 and Android SDK 35. First-time host tests need their build dependenci
 
 ### Limits and next check
 
-No isolated Android Virtual Device, emulator binary or system image was present. Connected instrumentation was **not run**. No physical phone was queried or modified. No emulator image was downloaded. Host UI assertions verify semantics and visibility, not pixel-perfect clipping, OS clipboard behavior or TalkBack. Use the [manual checklist](manual-test-checklist.md) before release, on disposable data only. Verify rotation, font scaling, process termination around a commit, real time zone changes, minimum API 26 and upgrades with a matching signing key. Do not install this build over a live database for testing.
+No isolated Android Virtual Device, emulator binary or system image was present. Connected instrumentation was **not run**. This initial host run used no phone. No emulator image was downloaded. Host UI assertions verify semantics and visibility, not pixel-perfect clipping, OS clipboard behavior or TalkBack. Use the [manual checklist](manual-test-checklist.md) before release, on disposable data only. Verify rotation, font scaling, process termination around a commit, real time zone changes, minimum API 26 and upgrades with a matching signing key. Do not install this build over a live database for testing.
 
 Saved state retains ordinary drafts. Very large pastes are kept in memory for editing but excluded from Android saved state to protect the transaction size limit. A killed process cannot promise exactly-once delivery between database commit and UI acknowledgment. Check history before retrying a save interrupted by process death. Old goals that mixed units within one history require independent review. Never confirm a single unit if doing so would misstate their history.

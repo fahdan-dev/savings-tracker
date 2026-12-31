@@ -39,7 +39,7 @@ cloud, no network permission — every balance lives on the device.
 - Dashboard total, per-goal progress, global and per-goal history
 - Archive/unarchive goals; archived goals reject new writes
 - Light/dark/system theme, Indonesian (default) and English
-- IDR or USD display format — cosmetic only, stored amounts are never converted
+- Per-goal IDR or USD with separate totals and [explicit legacy confirmation](docs/phase-1.md)
 - 100% offline, Room/SQLite persistence, no network permission
 - Android cloud backup and device-to-device transfer are disabled, so financial
   data never leaves the device
@@ -77,7 +77,7 @@ app  ──▶ ui ──▶ domain ◀── data
 
 ## Financial integrity
 
-Every write goes through `SavingsRepositoryImpl`:
+Each ledger append goes through `SavingsRepositoryImpl`.
 
 1. Open one Room transaction.
 2. Refetch the goal and re-check archived state, balance, and overflow.
@@ -93,8 +93,9 @@ transaction can never be reversed twice even under concurrency.
 
 Ledger rows are append-only at the database level: triggers reject any `UPDATE`
 or `DELETE` on `transactions`, so history cannot be rewritten even by a future
-code path. Dashboard and archived-funds totals sum with saturation rather than
-throwing if an extreme aggregate would overflow.
+code path. A single goal snapshot produces exact `BigInteger` active and archived
+totals for each confirmed currency. Unconfirmed balances are flagged and excluded.
+Verification reads one aggregate snapshot, with an exact fallback on SQLite integer overflow.
 
 A debug-only startup check recomputes every goal balance from the ledger and
 logs `LEDGER DRIFT` if the cache disagrees. The same check is exposed in
@@ -140,10 +141,12 @@ keyPassword=...
 |---|---|---|
 | Domain rules, use cases, overflow/reversal math | `modules/domain/src/test` | `:domain:test` |
 | Form submit gating, settings, money formatting | `modules/ui/src/test` | `:ui:testDebugUnitTest` |
-| Room FK/CHECK/unique/atomic writes + repository integration | `modules/data/src/androidTest` | connected device |
-| Compose component rendering | `modules/ui/src/androidTest` | connected device |
+| Room constraints, migration and query counts | `modules/data/src/test` and shared `androidTest` | `:data:testDebugUnitTest` |
+| Compose application journeys with disposable data | `modules/app/src/test` | `:app:testDebugUnitTest` |
+| Room repository contract on Android | `modules/data/src/androidTest` | isolated emulator |
+| Compose component rendering | `modules/ui/src/androidTest` | isolated emulator |
 
-Instrumented tests require a device or emulator:
+Use only an isolated emulator with disposable data for connected tests.
 
 ```powershell
 .\gradlew.bat :data:connectedDebugAndroidTest
@@ -159,12 +162,17 @@ Manual end-to-end checklist: [`docs/manual-test-checklist.md`](docs/manual-test-
   ([`AppLocale.kt`](modules/ui/src/main/kotlin/com/savings/tracker/ui/localization/AppLocale.kt)),
   so switching language does not recreate the activity and causes no blank/black
   frame.
-- Currency (`IDR`/`USD`) is display-only. Amounts are stored as whole units and
-  are never converted; USD only changes the symbol and decimal formatting.
+- Settings chooses the initial currency for new goals. Each goal owns an immutable
+  IDR or USD unit. Enter whole rupiah or up to two fractional digits in USD.
+  English uses `1,234.56` and Indonesian uses `1.234,56`. Pasted invalid values
+  stay editable. No exchange rates are used.
+- On upgrade, inspect each older goal, including archived ones. Choose its historical
+  unit, check the preview and confirm only if certain. Confirmation is permanent.
 - Theme mode is stored in DataStore (`SYSTEM`, `LIGHT`, `DARK`) and applied in
   `MainActivity` before the navigation host is composed.
-- Dates are stored as UTC millis, deadlines as date-only epoch days, and all
-  display formatting is locale-aware.
+- Transaction dates and deadlines use calendar days. Older transactions retain
+  their original timestamps and display a labeled UTC day. See the
+  [migration policy and test results](docs/phase-1.md).
 
 ## Deliberately out of scope
 

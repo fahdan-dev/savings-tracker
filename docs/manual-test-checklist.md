@@ -1,11 +1,11 @@
 # Manual test checklist
 
-Run on a fresh install (or clear app data) first. Repeat the core flow in both
-Indonesian and English, and in light and dark theme.
+Use a disposable emulator and synthetic records only. Keep physical devices disconnected.
+Repeat in Indonesian and English, light and dark themes, and with larger text at 320 dp width.
 
 ## First launch
 
-- [ ] App opens in Indonesian, light or dark following the system.
+- [ ] Check the initial language against the app locale and the initial theme against the system.
 - [ ] Bottom navigation shows Beranda, Tujuan, Riwayat, Pengaturan.
 - [ ] Dashboard shows Rp 0 and the empty-state create button.
 - [ ] Rotate the device; the screen state survives.
@@ -15,7 +15,8 @@ Indonesian and English, and in light and dark theme.
 - [ ] Create a goal with a name and target. It appears on Dashboard and Goals.
 - [ ] Blank name, 61-character name, target 0, and target above
       999,999,999,999 are blocked with localized messages.
-- [ ] A deadline before today is blocked; today and future dates are accepted.
+- [ ] Reject yesterday on creation. Allow today and future days. Leave a new deadline open across midnight and verify Save rechecks it.
+- [ ] Rename an overdue goal and change its target. Keep its old date or remove it. Reject another past day, accept a future replacement.
 - [ ] Goal detail shows balance 0, target, remaining, 0% progress, deadline.
 - [ ] Edit the goal name/target; lists update after returning.
 - [ ] Archived goals cannot be edited until unarchived.
@@ -59,13 +60,12 @@ Indonesian and English, and in light and dark theme.
 - [ ] Switch language to English; every screen and dialog is English, with no
       black flash during the switch. Switch back to Indonesian; the choice
       survives a restart.
-- [ ] Switch currency to USD; amounts render as `$1,234.00` and the stored
-      numbers do not change. Switch back to IDR; amounts render as `Rp 1,234`.
+- [ ] Change the default to USD. Existing rupiah goals still show Rp. Start a USD goal, deposit `10.50` in English, switch language and check `$10,50`.
+- [ ] Verify separate totals before, during and after archiving a funded goal in each currency. No balance should appear twice.
 - [ ] Version is shown.
 - [ ] Debug builds show "Periksa buku besar"; it reports all balances match.
 - [ ] Release builds do not show the debug tools section at all.
-- [ ] Add a transaction after changing device timezone; dates render in local
-      time without changing ledger balances.
+- [ ] Select March 10 and November 3, 2024. Reopen history across Jakarta, Makassar, Jayapura, UTC, New York and Tokyo. Only formatting should change.
 
 ## Integrity/edge cases
 
@@ -73,7 +73,16 @@ Indonesian and English, and in light and dark theme.
       balances equal to the ledger.
 - [ ] Force-stop during a save (or simulate slow storage); no partial write is
       visible after reopening.
-- [ ] Recreate the activity while a form is open; unsaved input may reset, but
-      no partial ledger state exists.
+- [ ] Recreate the activity with an invalid pasted value. Check ordinary drafts retain the exact text, currency, day and note. Press Save rapidly on a corrected value and verify a single ledger row.
 - [ ] Large amounts near 999,999,999,999 do not overflow or wrap.
 - [ ] TalkBack: all icon buttons have content descriptions and 48dp targets.
+
+
+## Pasting, readability and upgrades
+
+- [ ] Paste `-50000`, `100abc500`, `1e10`, `1,00,000`, `12.999` and `1234567890123` into both English forms. Inspect errors, cursor movement and disabled Save. Correct to `0000000000015` and verify 15 major units.
+- [ ] In Indonesian, accept `1.000.000` IDR and `12,50` USD. Reject `1.00.000` and fractional rupiah.
+- [ ] Check maximum amounts, multi-line errors, both action buttons, keyboard insets, captions, dark mode and large fonts. Verify TalkBack reads amounts and the legacy date label.
+- [ ] On a disposable v1 installation, record synthetic IDR and whole-dollar goals, reversal links, archive flags and settings. Take an emulator snapshot before upgrading with the same signing key.
+- [ ] After upgrading, verify unconfirmed goals show neutral values even with USD as the default. No edits, deposits or reversals may bypass confirmation. Preview both choices, leave and reopen without confirming.
+- [ ] Confirm 100 whole dollars as $100.00 and 100 rupiah as Rp 100 on separate goals. Check history, settings, timestamps, archived balances and the debug ledger check after restart. Restore the emulator snapshot to repeat. Never downgrade a live v2 database.

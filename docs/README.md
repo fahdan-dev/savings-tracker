@@ -5,9 +5,10 @@ to go deeper.
 
 | Document | What it covers |
 |---|---|
+| [Phase 1](phase-1.md) | Monetary input, currency confirmation, migration, verification and test evidence |
 | [Design](design.md) | Product intent, users, data model, financial rules, UI, testing, roadmap |
 | [Manual test checklist](manual-test-checklist.md) | Step-by-step QA script for a device |
-| [Screenshots](screenshots/) | Current app screens (dashboard, goals, history, settings) |
+| [Screenshots](screenshots/) | Pre-migration reference screens (dashboard, goals, history, settings) |
 
 ## Suggested reading order
 

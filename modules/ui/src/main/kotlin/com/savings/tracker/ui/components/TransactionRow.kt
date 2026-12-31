@@ -1,7 +1,6 @@
 package com.savings.tracker.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,7 +103,8 @@ fun TransactionRow(
             val subtitle = buildList {
                 if (goalName != null) add(goalName)
                 transaction.note?.takeIf { it.isNotBlank() }?.let(::add)
-                add(AppFormatters.formatMillis(transaction.occurredAt, locale))
+                val day = AppFormatters.formatEpochDay(transaction.displayDay, locale)
+                add(if (transaction.calendarDay == null) stringResource(R.string.legacy_date, day) else day)
             }.joinToString(" · ")
             Text(
                 text = subtitle,
@@ -142,9 +141,9 @@ fun TransactionRow(
 
         Spacer(Modifier.width(12.dp))
 
-        Column(horizontalAlignment = Alignment.End) {
+        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
             Text(
-                text = signedMoneyText(transaction.type, transaction.amount),
+                text = signedMoneyText(transaction.type, transaction.amount, transaction.currency),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = accent,

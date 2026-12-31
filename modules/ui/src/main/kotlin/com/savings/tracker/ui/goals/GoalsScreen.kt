@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,10 +51,12 @@ fun GoalsScreen(
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.goals_title)) }) },
         floatingActionButton = {
+            val label = stringResource(R.string.create_goal)
             ExtendedFloatingActionButton(
                 onClick = onCreateGoal,
+                modifier = Modifier.semantics { contentDescription = label },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.create_goal)) },
+                text = { Text(label) },
             )
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

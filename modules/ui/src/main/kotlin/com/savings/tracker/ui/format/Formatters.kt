@@ -4,8 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import com.savings.tracker.domain.model.AppLanguage
 import com.savings.tracker.domain.model.Currency
 import com.savings.tracker.domain.model.TransactionType
+import com.savings.tracker.ui.R
+import java.math.BigDecimal
+import java.math.BigInteger
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -15,40 +20,41 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-/** The currency selected in Settings. Falls back to IDR until the preference loads. */
+/** Default for a new goal or an empty dashboard only. */
 val LocalCurrency = staticCompositionLocalOf { Currency.IDR }
 
 @Composable
-fun moneyText(amount: Long): String {
-    val currency = LocalCurrency.current
-    return AppFormatters.formatMoney(amount, currency, rememberAppLocale())
+fun moneyText(amount: Long, currency: Currency?): String = moneyText(amount.toBigInteger(), currency)
+
+@Composable
+fun moneyText(amount: BigInteger, currency: Currency?): String {
+    val locale = rememberAppLocale()
+    return if (currency == null) {
+        stringResource(R.string.unassigned_amount, NumberFormat.getIntegerInstance(locale).format(amount))
+    } else AppFormatters.formatMoney(amount, currency, locale)
 }
 
 @Composable
-fun signedMoneyText(type: TransactionType, amount: Long): String {
-    val currency = LocalCurrency.current
-    return AppFormatters.signedAmount(type, amount, currency, rememberAppLocale())
-}
+fun signedMoneyText(type: TransactionType, amount: Long, currency: Currency?): String =
+    (if (type == TransactionType.DEPOSIT) "+" else "−") + moneyText(amount, currency)
 
 object AppFormatters {
-    fun formatGrouped(digits: String, locale: Locale): String {
-        if (digits.isEmpty()) return ""
-        val value = digits.toLongOrNull() ?: return digits
-        return NumberFormat.getIntegerInstance(locale).format(value)
+    fun editable(amount: Long, currency: Currency, language: AppLanguage): String {
+        val decimal = BigDecimal.valueOf(amount, currency.precision).toPlainString()
+        return if (language == AppLanguage.INDONESIAN) decimal.replace('.', ',') else decimal
     }
 
-    fun formatMoney(amount: Long, currency: Currency, locale: Locale): String = when (currency) {
-        Currency.IDR -> "Rp " + NumberFormat.getIntegerInstance(locale).format(amount)
-        Currency.USD -> NumberFormat.getCurrencyInstance(Locale.US).format(amount)
-    }
+    fun formatMoney(amount: Long, currency: Currency, locale: Locale): String =
+        formatMoney(amount.toBigInteger(), currency, locale)
 
-    fun signedAmount(
-        type: TransactionType,
-        amount: Long,
-        currency: Currency,
-        locale: Locale,
-    ): String =
-        (if (type == TransactionType.DEPOSIT) "+" else "−") + formatMoney(amount, currency, locale)
+    fun formatMoney(amount: BigInteger, currency: Currency, locale: Locale): String {
+        val numbers = NumberFormat.getNumberInstance(locale).apply {
+            minimumFractionDigits = currency.precision
+            maximumFractionDigits = currency.precision
+        }
+        val symbol = if (currency == Currency.IDR) "Rp " else "$"
+        return symbol + numbers.format(BigDecimal(amount, currency.precision))
+    }
 
     fun formatEpochDay(epochDay: Long, locale: Locale): String =
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
@@ -69,12 +75,6 @@ object AppFormatters {
     fun epochDayFromUtcMillis(utcMillis: Long): Long =
         Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
 
-    fun millisAtStartOfLocalDay(epochDay: Long): Long =
-        LocalDate.ofEpochDay(epochDay)
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
-
     /** UTC-midnight millis for a date-only value, as expected by Material date pickers. */
     fun utcMillisForEpochDay(epochDay: Long): Long =
         LocalDate.ofEpochDay(epochDay)
@@ -84,15 +84,6 @@ object AppFormatters {
 
     fun todayEpochDay(): Long = LocalDate.now().toEpochDay()
 
-    /** Keeps digits only, drops leading zeroes, and caps the length at 12 digits. */
-    fun digitsOnly(raw: String): String {
-        val digits = raw.filter(Char::isDigit).take(12)
-        if (digits.isEmpty()) return ""
-        val withoutLeadingZeroes = digits.trimStart('0')
-        return withoutLeadingZeroes.ifEmpty { "0" }
-    }
-
-    fun parseAmount(digits: String): Long? = digits.toLongOrNull()
 }
 
 @Composable

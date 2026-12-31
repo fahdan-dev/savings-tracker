@@ -5,15 +5,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.savings.tracker.domain.error.DomainError
+import com.savings.tracker.domain.model.Currency
+import com.savings.tracker.domain.model.GoalDetail
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.Transaction
 import com.savings.tracker.domain.result.DomainResult
+import com.savings.tracker.domain.usecase.ConfirmCurrencyUseCase
 import com.savings.tracker.domain.usecase.ObserveGoalDetailUseCase
 import com.savings.tracker.domain.usecase.ReverseTransactionUseCase
 import com.savings.tracker.domain.usecase.SetGoalArchivedUseCase
 import com.savings.tracker.ui.navigation.GoalDetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 sealed interface GoalDetailUiState {
     data object Loading : GoalDetailUiState
@@ -44,13 +47,14 @@ sealed interface GoalDetailMessage {
 class GoalDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     observeGoalDetail: ObserveGoalDetailUseCase,
+    private val confirmCurrency: ConfirmCurrencyUseCase,
     private val reverseTransaction: ReverseTransactionUseCase,
     private val setGoalArchived: SetGoalArchivedUseCase,
 ) : ViewModel() {
     private val goalId: String = savedStateHandle.toRoute<GoalDetailRoute>().goalId
 
     val state: StateFlow<GoalDetailUiState> = observeGoalDetail(goalId)
-        .map<com.savings.tracker.domain.model.GoalDetail?, GoalDetailUiState> { detail ->
+        .map<GoalDetail?, GoalDetailUiState> { detail ->
             if (detail == null) {
                 GoalDetailUiState.Error(DomainError.GoalNotFound)
             } else {
@@ -69,6 +73,21 @@ class GoalDetailViewModel @Inject constructor(
 
     private val _message = MutableStateFlow<GoalDetailMessage?>(null)
     val message: StateFlow<GoalDetailMessage?> = _message.asStateFlow()
+
+    private val _confirming = MutableStateFlow(false)
+    val confirming = _confirming.asStateFlow()
+
+    fun confirm(unit: Currency) {
+        if (!_confirming.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                val result = confirmCurrency(goalId, unit)
+                if (result is DomainResult.Failure) _message.value = GoalDetailMessage.Error(result.error)
+            } finally {
+                _confirming.value = false
+            }
+        }
+    }
 
     fun reverse(transactionId: String) {
         viewModelScope.launch {

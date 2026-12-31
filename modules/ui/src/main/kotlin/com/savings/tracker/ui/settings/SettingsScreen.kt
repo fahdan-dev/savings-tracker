@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -234,7 +235,7 @@ private fun OptionRow(
 @Composable
 private fun LedgerMismatchReport(mismatches: List<LedgerMismatch>) {
     Text(
-        text = stringResource(R.string.ledger_check_failed, mismatches.size),
+        text = pluralStringResource(R.plurals.ledger_check_failed, mismatches.size, mismatches.size),
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodyMedium,
     )
@@ -243,8 +244,8 @@ private fun LedgerMismatchReport(mismatches: List<LedgerMismatch>) {
             text = stringResource(
                 R.string.ledger_check_item,
                 mismatch.goalName,
-                moneyText(mismatch.cachedAmount),
-                moneyText(mismatch.ledgerAmount),
+                moneyText(mismatch.cachedAmount, mismatch.currency),
+                moneyText(mismatch.ledgerAmount, mismatch.currency),
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -2,18 +2,20 @@ package com.savings.tracker.domain
 
 import com.savings.tracker.domain.error.DomainError
 import com.savings.tracker.domain.ledger.LedgerMath
+import com.savings.tracker.domain.model.Currency
+import com.savings.tracker.domain.model.GoalDetail
+import com.savings.tracker.domain.model.HistorySnapshot
 import com.savings.tracker.domain.model.LedgerMismatch
-import com.savings.tracker.domain.model.Money
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.Transaction
 import com.savings.tracker.domain.model.TransactionType
 import com.savings.tracker.domain.repository.SavingsRepository
 import com.savings.tracker.domain.result.DomainResult
-import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.util.UUID
 
 class FakeSavingsRepository : SavingsRepository {
     val goals = MutableStateFlow<List<SavingsGoal>>(emptyList())
@@ -29,10 +31,11 @@ class FakeSavingsRepository : SavingsRepository {
             if (goalId == null) list else list.filter { it.goalId == goalId }
         }
 
-    override fun observeArchivedFunds(): Flow<Long> =
-        goals.map { list ->
-            Money.sumSaturating(list.filter { it.isArchived }.map { it.currentAmount })
-        }
+    override fun observeDetail(goalId: String) = goals.map {
+        getGoal(goalId)?.let { goal -> GoalDetail(goal, transactions.value.filter { it.goalId == goalId }) }
+    }
+    override fun observeHistory() = goals.map { HistorySnapshot(it, transactions.value) }
+    override suspend fun confirmCurrency(goalId: String, currency: Currency): DomainResult<Unit> = error("unused")
 
     override suspend fun getGoal(goalId: String): SavingsGoal? =
         goals.value.firstOrNull { it.id == goalId }
@@ -48,10 +51,12 @@ class FakeSavingsRepository : SavingsRepository {
         targetAmount: Long,
         deadlineEpochDay: Long?,
         now: Long,
+        currency: Currency,
     ): DomainResult<SavingsGoal> {
         val goal = SavingsGoal(
             id = UUID.randomUUID().toString(),
             name = name,
+            currency = currency,
             targetAmount = targetAmount,
             currentAmount = 0L,
             deadlineEpochDay = deadlineEpochDay,
@@ -69,11 +74,13 @@ class FakeSavingsRepository : SavingsRepository {
         targetAmount: Long,
         deadlineEpochDay: Long?,
         now: Long,
+        currency: Currency,
     ): DomainResult<SavingsGoal> {
         val goal = getGoal(goalId) ?: return DomainResult.Failure(DomainError.GoalNotFound)
         if (goal.isArchived) return DomainResult.Failure(DomainError.GoalArchived)
         val updated = goal.copy(
             name = name,
+            currency = currency,
             targetAmount = targetAmount,
             deadlineEpochDay = deadlineEpochDay,
             updatedAt = now,
@@ -89,6 +96,8 @@ class FakeSavingsRepository : SavingsRepository {
         note: String?,
         occurredAt: Long,
         now: Long,
+        currency: Currency,
+        calendarDay: Long,
     ): DomainResult<Transaction> {
         val goal = getGoal(goalId) ?: return DomainResult.Failure(DomainError.GoalNotFound)
         if (goal.isArchived) return DomainResult.Failure(DomainError.GoalArchived)
@@ -106,6 +115,8 @@ class FakeSavingsRepository : SavingsRepository {
             amount = amount,
             note = note,
             occurredAt = occurredAt,
+            calendarDay = calendarDay,
+            currency = goal.currency,
             createdAt = now,
         )
         transactions.update { it + transaction }
@@ -121,6 +132,7 @@ class FakeSavingsRepository : SavingsRepository {
         originalTransactionId: String,
         occurredAt: Long,
         now: Long,
+        calendarDay: Long,
     ): DomainResult<Transaction> {
         val original = getTransaction(originalTransactionId)
             ?: return DomainResult.Failure(DomainError.TransactionNotFound)
@@ -149,6 +161,8 @@ class FakeSavingsRepository : SavingsRepository {
             amount = original.amount,
             note = null,
             occurredAt = occurredAt,
+            calendarDay = calendarDay,
+            currency = goal.currency,
             createdAt = now,
             reversalOfId = original.id,
         )
@@ -182,7 +196,7 @@ class FakeSavingsRepository : SavingsRepository {
         if (ledger == goal.currentAmount) {
             null
         } else {
-            LedgerMismatch(goal.id, goal.name, goal.currentAmount, ledger)
+            LedgerMismatch(goal.id, goal.name, goal.currentAmount, ledger.toBigInteger(), goal.currency)
         }
     }
 }

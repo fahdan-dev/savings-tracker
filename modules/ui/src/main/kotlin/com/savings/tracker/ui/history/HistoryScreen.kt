@@ -96,7 +96,7 @@ private fun HistoryContent(
         entries.mapNotNull { it.transaction.reversalOfId }.toSet()
     }
     val groups = remember(entries) {
-        entries.groupBy { AppFormatters.localDate(it.transaction.occurredAt) }
+        entries.groupBy { LocalDate.ofEpochDay(it.transaction.displayDay) }
             .toList()
             .sortedByDescending { it.first }
     }
@@ -165,7 +165,7 @@ private fun HistoryContent(
                             isReversed = entry.transaction.id in reversedIds,
                             originalLabel = entry.original?.let { original ->
                                 stringResource(R.string.original_transaction) + " · " +
-                                    AppFormatters.formatMillis(original.occurredAt, locale)
+                                    AppFormatters.formatEpochDay(original.displayDay, locale)
                             },
                             onOriginalClick = entry.original?.let {
                                 { onGoalClick(entry.transaction.goalId) }

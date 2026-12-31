@@ -5,5 +5,6 @@ data class LedgerMismatch(
     val goalId: String,
     val goalName: String,
     val cachedAmount: Long,
-    val ledgerAmount: Long,
+    val ledgerAmount: java.math.BigInteger,
+    val currency: Currency?,
 )

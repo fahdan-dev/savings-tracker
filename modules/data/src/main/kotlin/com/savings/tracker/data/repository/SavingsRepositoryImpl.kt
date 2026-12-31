@@ -1,14 +1,20 @@
 package com.savings.tracker.data.repository
 
+import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import com.savings.tracker.data.db.SavingsDatabase
+import com.savings.tracker.data.db.dao.Entry
 import com.savings.tracker.data.db.dao.SavingsGoalDao
 import com.savings.tracker.data.db.dao.TransactionDao
+import com.savings.tracker.data.db.entity.LegacyUsd
 import com.savings.tracker.data.db.entity.SavingsGoalEntity
 import com.savings.tracker.data.db.entity.TransactionEntity
 import com.savings.tracker.data.db.toDomain
 import com.savings.tracker.domain.error.DomainError
 import com.savings.tracker.domain.ledger.LedgerMath
+import com.savings.tracker.domain.model.Currency
+import com.savings.tracker.domain.model.GoalDetail
+import com.savings.tracker.domain.model.HistorySnapshot
 import com.savings.tracker.domain.model.LedgerMismatch
 import com.savings.tracker.domain.model.Money
 import com.savings.tracker.domain.model.SavingsGoal
@@ -16,10 +22,15 @@ import com.savings.tracker.domain.model.Transaction
 import com.savings.tracker.domain.model.TransactionType
 import com.savings.tracker.domain.repository.SavingsRepository
 import com.savings.tracker.domain.result.DomainResult
-import java.util.UUID
+import com.savings.tracker.domain.validation.GoalValidator
+import com.savings.tracker.domain.validation.TransactionValidator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.math.BigInteger
+import java.util.UUID
 
 /**
  * Single write-through path. Each mutation either inserts the ledger row and
@@ -29,6 +40,7 @@ class SavingsRepositoryImpl(
     private val database: SavingsDatabase,
     private val goalDao: SavingsGoalDao,
     private val transactionDao: TransactionDao,
+    private val today: () -> Long = { java.time.LocalDate.now().toEpochDay() },
 ) : SavingsRepository {
 
     override fun observeGoals(): Flow<List<SavingsGoal>> =
@@ -37,21 +49,65 @@ class SavingsRepositoryImpl(
     override fun observeGoal(goalId: String): Flow<SavingsGoal?> =
         goalDao.observeById(goalId).map { it?.toDomain() }
 
-    override fun observeTransactions(goalId: String?): Flow<List<Transaction>> {
-        val source = if (goalId == null) {
-            transactionDao.observeAll()
-        } else {
-            transactionDao.observeByGoal(goalId)
-        }
-        return source.map { transactions -> transactions.map { it.toDomain() } }
+    private fun <T> snapshots(read: suspend () -> T): Flow<T> =
+        database.invalidationTracker.createFlow("savings_goals", "transactions", "legacy_usd")
+            .map { database.withTransaction { read() } }
+
+    override fun observeTransactions(goalId: String?) = snapshots {
+        (if (goalId == null) transactionDao.all() else transactionDao.forGoal(goalId)).map(Entry::toDomain)
     }
 
-    // Summed in Kotlin so an extreme aggregate saturates instead of making
-    // SQLite's SUM() raise an integer-overflow error.
-    override fun observeArchivedFunds(): Flow<Long> =
-        goalDao.observeAll().map { goals ->
-            Money.sumSaturating(goals.filter { it.isArchived }.map { it.currentAmount })
+    override fun observeDetail(goalId: String) = snapshots {
+        goalDao.getById(goalId)?.let {
+            GoalDetail(it.toDomain(), transactionDao.forGoal(goalId).map(Entry::toDomain))
         }
+    }
+
+    override fun observeHistory() = snapshots {
+        HistorySnapshot(goalDao.getAll().map { it.toDomain() }, transactionDao.all().map(Entry::toDomain))
+    }
+
+    // The original ledger remains append-only, even when a whole-dollar v1 goal is confirmed.
+    override suspend fun confirmCurrency(goalId: String, currency: Currency): DomainResult<Unit> = catching {
+        database.withTransaction {
+            val old = goalDao.getById(goalId)
+                ?: return@withTransaction DomainResult.Failure(DomainError.GoalNotFound)
+            if (old.currency != null) return@withTransaction DomainResult.Failure(DomainError.CurrencyMismatch)
+            val entries = transactionDao.forGoal(goalId)
+            if (old.currentAmount < 0 || old.targetAmount !in 1..Money.MAX_AMOUNT ||
+                entries.any { it.row.amount !in 1..Money.MAX_AMOUNT || it.row.calendarDay != null } ||
+                exactTotal(entries) != old.currentAmount.toBigInteger()
+            ) return@withTransaction DomainResult.Failure(DomainError.LedgerDrift)
+
+            val target = Money.fromWhole(old.targetAmount, currency)
+            val balance = Money.fromWhole(old.currentAmount, currency)
+            check(goalDao.assign(goalId, currency.name, target.minor, balance.minor) == 1)
+            if (currency == Currency.USD) {
+                transactionDao.insertCents(entries.map {
+                    LegacyUsd(it.row.id, Money.fromWhole(it.row.amount, currency).minor)
+                })
+            }
+            check(exactTotal(transactionDao.forGoal(goalId)) == balance.minor.toBigInteger())
+            DomainResult.Success(Unit)
+        }
+    }
+
+    private suspend fun exactTotal(rows: List<Entry>): BigInteger = rows.fold(BigInteger.ZERO) { sum, row ->
+        currentCoroutineContext().ensureActive()
+        val tx = row.toDomain()
+        require(tx.amount > 0)
+        sum + LedgerMath.signedAmount(tx.type, tx.amount).toBigInteger()
+    }
+
+    private fun validateGoal(
+        name: String, target: Long, unit: Currency, day: Long?, originalDay: Long? = null,
+    ): DomainResult.Failure? {
+        val validName = GoalValidator.validateName(name)
+        if (validName is DomainResult.Failure) return validName
+        val validTarget = GoalValidator.validateTarget(target, unit)
+        if (validTarget is DomainResult.Failure) return validTarget
+        return GoalValidator.validateDeadline(day, today(), originalDay) as? DomainResult.Failure
+    }
 
     override suspend fun getGoal(goalId: String): SavingsGoal? =
         goalDao.getById(goalId)?.toDomain()
@@ -67,21 +123,24 @@ class SavingsRepositoryImpl(
         targetAmount: Long,
         deadlineEpochDay: Long?,
         now: Long,
+        currency: Currency,
     ): DomainResult<SavingsGoal> = catching {
         val entity = SavingsGoalEntity(
             id = UUID.randomUUID().toString(),
-            name = name,
+            name = name.trim(),
             targetAmount = targetAmount,
             currentAmount = 0L,
+            currency = currency.name,
             deadlineEpochDay = deadlineEpochDay,
             isArchived = false,
             createdAt = now,
             updatedAt = now,
         )
         database.withTransaction {
+            validateGoal(name, targetAmount, currency, deadlineEpochDay)?.let { return@withTransaction it }
             goalDao.insert(entity)
+            DomainResult.Success(entity.toDomain())
         }
-        DomainResult.Success(entity.toDomain())
     }
 
     override suspend fun updateGoal(
@@ -90,6 +149,7 @@ class SavingsRepositoryImpl(
         targetAmount: Long,
         deadlineEpochDay: Long?,
         now: Long,
+        currency: Currency,
     ): DomainResult<SavingsGoal> = catching {
         database.withTransaction {
             val existing = goalDao.getById(goalId)
@@ -98,9 +158,14 @@ class SavingsRepositoryImpl(
                 return@withTransaction DomainResult.Failure(DomainError.GoalArchived)
             }
 
+            if (existing.currency == null) return@withTransaction DomainResult.Failure(DomainError.CurrencyRequired)
+            if (existing.currency != currency.name) return@withTransaction DomainResult.Failure(DomainError.CurrencyMismatch)
+            validateGoal(name, targetAmount, currency, deadlineEpochDay, existing.deadlineEpochDay)
+                ?.let { return@withTransaction it }
+
             val rows = goalDao.updateDetails(
                 goalId = goalId,
-                name = name,
+                name = name.trim(),
                 targetAmount = targetAmount,
                 deadlineEpochDay = deadlineEpochDay,
                 now = now,
@@ -120,6 +185,8 @@ class SavingsRepositoryImpl(
         note: String?,
         occurredAt: Long,
         now: Long,
+        currency: Currency,
+        calendarDay: Long,
     ): DomainResult<Transaction> = catching {
         database.withTransaction {
             val goal = goalDao.getById(goalId)
@@ -128,80 +195,52 @@ class SavingsRepositoryImpl(
                 return@withTransaction DomainResult.Failure(DomainError.GoalArchived)
             }
 
-            val newBalance = try {
-                LedgerMath.applyToBalance(goal.currentAmount, type, amount)
-            } catch (_: ArithmeticException) {
-                return@withTransaction DomainResult.Failure(DomainError.Overflow)
-            }
-            if (newBalance < 0L) {
-                return@withTransaction DomainResult.Failure(DomainError.InsufficientBalance)
-            }
-
-            val entity = TransactionEntity(
-                id = UUID.randomUUID().toString(),
-                goalId = goalId,
-                type = type.name,
-                amount = amount,
-                note = note,
-                occurredAt = occurredAt,
-                createdAt = now,
-                reversalOfId = null,
-            )
-            transactionDao.insert(entity)
-
-            val rows = goalDao.updateBalance(goalId, newBalance, now)
-            check(rows == 1) { "balance update affected $rows rows" }
-
-            DomainResult.Success(entity.toDomain())
+            if (goal.currency == null) return@withTransaction DomainResult.Failure(DomainError.CurrencyRequired)
+            if (goal.currency != currency.name) return@withTransaction DomainResult.Failure(DomainError.CurrencyMismatch)
+            val text = TransactionValidator.validateNote(note)
+            if (text is DomainResult.Failure) return@withTransaction text
+            append(goal.toDomain(), type, amount, (text as DomainResult.Success).value, occurredAt, now, calendarDay)
         }
+    }
+
+    private suspend fun append(
+        goal: SavingsGoal,
+        type: TransactionType,
+        amount: Long,
+        note: String?,
+        occurredAt: Long,
+        now: Long,
+        calendarDay: Long,
+        reversalOf: String? = null,
+    ): DomainResult<Transaction> {
+        if (!GoalValidator.validDay(calendarDay)) return DomainResult.Failure(DomainError.InvalidDate)
+        val valid = TransactionValidator.validateAgainstBalance(goal.currentAmount, type, amount, goal.currency)
+        if (valid is DomainResult.Failure) return valid
+        val newBalance = LedgerMath.applyToBalance(goal.currentAmount, type, amount)
+        val entity = TransactionEntity(
+            UUID.randomUUID().toString(), goal.id, type.name, amount, note, occurredAt, now, reversalOf, calendarDay,
+        )
+        transactionDao.insert(entity)
+        check(goalDao.updateBalance(goal.id, newBalance, now) == 1)
+        return DomainResult.Success(entity.toDomain(goal.currency))
     }
 
     override suspend fun reverseTransaction(
         originalTransactionId: String,
         occurredAt: Long,
         now: Long,
+        calendarDay: Long,
     ): DomainResult<Transaction> = catching {
         database.withTransaction {
-            val original = transactionDao.getById(originalTransactionId)
+            val original = transactionDao.getById(originalTransactionId)?.toDomain()
                 ?: return@withTransaction DomainResult.Failure(DomainError.TransactionNotFound)
-            if (original.reversalOfId != null) {
-                return@withTransaction DomainResult.Failure(DomainError.CannotReverseReversal)
-            }
-            val goal = goalDao.getById(original.goalId)
+            val goal = goalDao.getById(original.goalId)?.toDomain()
                 ?: return@withTransaction DomainResult.Failure(DomainError.GoalNotFound)
-            if (goal.isArchived) {
-                return@withTransaction DomainResult.Failure(DomainError.GoalArchived)
-            }
-            if (transactionDao.findReversal(original.id) != null) {
-                return@withTransaction DomainResult.Failure(DomainError.AlreadyReversed)
-            }
-
-            val reversalType = LedgerMath.reversalType(TransactionType.valueOf(original.type))
-            val newBalance = try {
-                LedgerMath.applyToBalance(goal.currentAmount, reversalType, original.amount)
-            } catch (_: ArithmeticException) {
-                return@withTransaction DomainResult.Failure(DomainError.Overflow)
-            }
-            if (newBalance < 0L) {
-                return@withTransaction DomainResult.Failure(DomainError.InsufficientBalance)
-            }
-
-            val reversal = TransactionEntity(
-                id = UUID.randomUUID().toString(),
-                goalId = original.goalId,
-                type = reversalType.name,
-                amount = original.amount,
-                note = null,
-                occurredAt = occurredAt,
-                createdAt = now,
-                reversalOfId = original.id,
+            val valid = TransactionValidator.validateReversal(
+                goal, original, transactionDao.findReversal(original.id) != null,
             )
-            transactionDao.insert(reversal)
-
-            val rows = goalDao.updateBalance(original.goalId, newBalance, now)
-            check(rows == 1) { "balance update affected $rows rows" }
-
-            DomainResult.Success(reversal.toDomain())
+            if (valid is DomainResult.Failure) return@withTransaction valid
+            append(goal, LedgerMath.reversalType(original.type), original.amount, null, occurredAt, now, calendarDay, original.id)
         }
     }
 
@@ -218,16 +257,32 @@ class SavingsRepositoryImpl(
         }
     }
 
-    override suspend fun verifyLedger(): List<LedgerMismatch> = goalDao.getAll().mapNotNull { goal ->
-        val ledgerAmount = transactionDao.ledgerBalance(goal.id)
-        if (ledgerAmount == goal.currentAmount) {
-            null
-        } else {
-            LedgerMismatch(
-                goalId = goal.id,
-                goalName = goal.name,
-                cachedAmount = goal.currentAmount,
-                ledgerAmount = ledgerAmount,
+    // Keep a single read snapshot even if Room refills its cursor window or SQLite
+    // encounters a temporary integer overflow before offsetting withdrawals.
+    override suspend fun verifyLedger(): List<LedgerMismatch> = database.withTransaction {
+        val rows = try {
+            transactionDao.audit()
+        } catch (error: SQLiteException) {
+            if (!error.message.orEmpty().contains("integer overflow", ignoreCase = true)) throw error
+            return@withTransaction verifyWide()
+        }
+        rows.mapNotNull { row ->
+            currentCoroutineContext().ensureActive()
+            check(row.invalid == 0 && row.cached >= 0)
+            if (row.cached == row.derived) null else LedgerMismatch(
+                row.id, row.name, row.cached, row.derived.toBigInteger(), row.currency?.let(Currency::valueOf),
+            )
+        }
+    }
+
+    private suspend fun verifyWide(): List<LedgerMismatch> {
+        val groups = transactionDao.all().groupBy { it.row.goalId }
+        return goalDao.getAll().mapNotNull { goal ->
+            currentCoroutineContext().ensureActive()
+            val exact = exactTotal(groups[goal.id].orEmpty())
+            check(goal.currentAmount >= 0)
+            if (goal.currentAmount.toBigInteger() == exact) null else LedgerMismatch(
+                goal.id, goal.name, goal.currentAmount, exact, goal.currency?.let(Currency::valueOf),
             )
         }
     }

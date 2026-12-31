@@ -5,6 +5,15 @@ package com.savings.tracker.domain.error
  * localized string; raw exceptions never reach the screen.
  */
 sealed class DomainError {
+    data object InvalidAmount : DomainError()
+    data object BadGrouping : DomainError()
+    data object BadPrecision : DomainError()
+    data object CurrencyRequired : DomainError()
+    data object CurrencyMismatch : DomainError()
+    data object InvalidDate : DomainError()
+    data object InvalidType : DomainError()
+    data object LedgerDrift : DomainError()
+    data object InvalidBalance : DomainError()
     data object NameBlank : DomainError()
     data object NameTooLong : DomainError()
     data object TargetNotPositive : DomainError()

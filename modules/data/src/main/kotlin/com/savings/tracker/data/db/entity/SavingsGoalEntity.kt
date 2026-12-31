@@ -29,4 +29,5 @@ data class SavingsGoalEntity(
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long,
+    val currency: String? = "IDR",
 )

@@ -13,18 +13,17 @@ import com.savings.tracker.domain.error.DomainError
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.TransactionType
 import com.savings.tracker.domain.result.DomainResult
-import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class SavingsRepositoryTest {
@@ -64,7 +63,7 @@ class SavingsRepositoryTest {
         assertEquals(300_000L, repository.getGoal(goal.id)!!.currentAmount)
         assertTrue(repository.verifyLedger().isEmpty())
         assertEquals(2, repository.observeTransactions(goal.id).first().size)
-        assertEquals(0L, repository.observeArchivedFunds().first())
+        assertEquals(0L, archivedIdr())
     }
 
     @Test
@@ -299,9 +298,13 @@ class SavingsRepositoryTest {
         assertEquals(1_000_000L, repository.getGoal(first.id)!!.currentAmount)
         assertEquals(750_000L, repository.getGoal(second.id)!!.currentAmount)
         assertTrue(repository.verifyLedger().isEmpty())
-        assertEquals(750_000L, repository.observeArchivedFunds().first())
+        assertEquals(750_000L, archivedIdr())
         assertNotNull(repository.findReversal(withdrawal.id))
     }
+
+    private suspend fun archivedIdr() = com.savings.tracker.domain.model.DashboardData
+        .from(repository.observeGoals().first()).archivedFunds[com.savings.tracker.domain.model.Currency.IDR]
+        ?.longValueExact() ?: 0L
 
     private suspend fun createGoal(
         name: String = "Vacation",

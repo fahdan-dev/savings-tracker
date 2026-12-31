@@ -1,6 +1,7 @@
 package com.savings.tracker.domain.usecase
 
 import com.savings.tracker.domain.error.DomainError
+import com.savings.tracker.domain.model.Currency
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.repository.SavingsRepository
 import com.savings.tracker.domain.result.DomainResult
@@ -16,13 +17,14 @@ class CreateGoalUseCase @Inject constructor(
         name: String,
         targetAmount: Long,
         deadlineEpochDay: Long?,
+        currency: Currency = Currency.IDR,
     ): DomainResult<SavingsGoal> {
         val name = when (val result = GoalValidator.validateName(name)) {
             is DomainResult.Success -> result.value
             is DomainResult.Failure -> return result
         }
 
-        val target = when (val result = GoalValidator.validateTarget(targetAmount)) {
+        val target = when (val result = GoalValidator.validateTarget(targetAmount, currency)) {
             is DomainResult.Success -> result.value
             is DomainResult.Failure -> return result
         }
@@ -38,6 +40,7 @@ class CreateGoalUseCase @Inject constructor(
             name = name,
             targetAmount = target,
             deadlineEpochDay = deadline,
+            currency = currency,
             now = timeProvider.nowMillis(),
         )
     }
@@ -52,35 +55,39 @@ class UpdateGoalUseCase @Inject constructor(
         name: String,
         targetAmount: Long,
         deadlineEpochDay: Long?,
-    ): DomainResult<SavingsGoal> {
+        currency: Currency = Currency.IDR,
+    ): DomainResult<SavingsGoal> = withStorageErrors {
         val goal = repository.getGoal(goalId)
-            ?: return DomainResult.Failure(DomainError.GoalNotFound)
+            ?: return@withStorageErrors DomainResult.Failure(DomainError.GoalNotFound)
+        if (goal.currency == null) return@withStorageErrors DomainResult.Failure(DomainError.CurrencyRequired)
+        if (goal.currency != currency) return@withStorageErrors DomainResult.Failure(DomainError.CurrencyMismatch)
         if (goal.isArchived) {
-            return DomainResult.Failure(DomainError.GoalArchived)
+            return@withStorageErrors DomainResult.Failure(DomainError.GoalArchived)
         }
 
         val name = when (val result = GoalValidator.validateName(name)) {
             is DomainResult.Success -> result.value
-            is DomainResult.Failure -> return result
+            is DomainResult.Failure -> return@withStorageErrors result
         }
 
-        val target = when (val result = GoalValidator.validateTarget(targetAmount)) {
+        val target = when (val result = GoalValidator.validateTarget(targetAmount, currency)) {
             is DomainResult.Success -> result.value
-            is DomainResult.Failure -> return result
+            is DomainResult.Failure -> return@withStorageErrors result
         }
 
         val deadline = when (
-            val result = GoalValidator.validateDeadline(deadlineEpochDay, timeProvider.todayEpochDay())
+            val result = GoalValidator.validateDeadline(deadlineEpochDay, timeProvider.todayEpochDay(), goal.deadlineEpochDay)
         ) {
             is DomainResult.Success -> result.value
-            is DomainResult.Failure -> return result
+            is DomainResult.Failure -> return@withStorageErrors result
         }
 
-        return repository.updateGoal(
+        repository.updateGoal(
             goalId = goalId,
             name = name,
             targetAmount = target,
             deadlineEpochDay = deadline,
+            currency = currency,
             now = timeProvider.nowMillis(),
         )
     }
@@ -90,9 +97,14 @@ class SetGoalArchivedUseCase @Inject constructor(
     private val repository: SavingsRepository,
     private val timeProvider: TimeProvider,
 ) {
-    suspend operator fun invoke(goalId: String, archived: Boolean): DomainResult<Unit> {
+    suspend operator fun invoke(goalId: String, archived: Boolean): DomainResult<Unit> = withStorageErrors {
         repository.getGoal(goalId)
-            ?: return DomainResult.Failure(DomainError.GoalNotFound)
-        return repository.setArchived(goalId, archived, timeProvider.nowMillis())
+            ?: return@withStorageErrors DomainResult.Failure(DomainError.GoalNotFound)
+        repository.setArchived(goalId, archived, timeProvider.nowMillis())
     }
+}
+
+class ConfirmCurrencyUseCase @Inject constructor(private val repository: SavingsRepository) {
+    suspend operator fun invoke(goalId: String, currency: Currency) =
+        repository.confirmCurrency(goalId, currency)
 }

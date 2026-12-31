@@ -1,6 +1,7 @@
 package com.savings.tracker.domain
 
 import com.savings.tracker.domain.error.DomainError
+import com.savings.tracker.domain.model.Currency
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.TransactionType
 import com.savings.tracker.domain.result.DomainResult
@@ -249,13 +250,13 @@ class DashboardAndArchiveUseCasesTest {
         setArchived(second.id, true).successOrFail()
 
         val data = dashboard().first()
-        assertEquals(100_000L, data.totalSavings)
-        assertEquals(250_000L, data.archivedFunds)
+        assertEquals(mapOf(Currency.IDR to 100_000L.toBigInteger()), data.totalSavings)
+        assertEquals(mapOf(Currency.IDR to 250_000L.toBigInteger()), data.archivedFunds)
         assertEquals(listOf(first.id), data.activeGoals.map { it.id })
     }
 
     @Test
-    fun `total savings saturates instead of overflowing`() = runTest {
+    fun `total savings stays exact beyond Long`() = runTest {
         repository.goals.value = listOf(
             SavingsGoal(
                 id = "first",
@@ -279,7 +280,7 @@ class DashboardAndArchiveUseCasesTest {
             ),
         )
 
-        assertEquals(Long.MAX_VALUE, dashboard().first().totalSavings)
+        assertEquals(Long.MAX_VALUE.toBigInteger() + 1L.toBigInteger(), dashboard().first().totalSavings[Currency.IDR])
     }
 
     @Test

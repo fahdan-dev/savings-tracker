@@ -24,8 +24,9 @@ import java.util.Locale
 fun ProvideAppLocale(language: AppLanguage, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val locale = remember(language) { Locale.forLanguageTag(language.tag) }
-    val configuration = remember(context, locale) {
-        Configuration(context.resources.configuration).apply {
+    val base = LocalConfiguration.current
+    val configuration = remember(base, locale) {
+        Configuration(base).apply {
             setLocale(locale)
         }
     }

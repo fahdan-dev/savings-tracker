@@ -29,7 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +44,8 @@ import com.savings.tracker.ui.components.AppLoading
 import com.savings.tracker.ui.components.GoalCard
 import com.savings.tracker.ui.components.SectionHeader
 import com.savings.tracker.ui.components.domainErrorText
+import com.savings.tracker.ui.format.AppFormatters
+import com.savings.tracker.ui.format.LocalCurrency
 import com.savings.tracker.ui.format.moneyText
 import com.savings.tracker.ui.format.rememberAppLocale
 
@@ -60,10 +65,12 @@ fun DashboardScreen(
             TopAppBar(title = { Text(stringResource(R.string.dashboard_title)) })
         },
         floatingActionButton = {
+            val label = stringResource(R.string.create_goal)
             ExtendedFloatingActionButton(
                 onClick = onCreateGoal,
+                modifier = Modifier.semantics { contentDescription = label },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.create_goal)) },
+                text = { Text(label) },
             )
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -114,20 +121,28 @@ private fun DashboardContent(
                         style = MaterialTheme.typography.labelLarge,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = moneyText(data.totalSavings),
-                        style = MaterialTheme.typography.displaySmall,
-                    )
+                    if (data.totalSavings.isEmpty() && data.unconfirmedCount == 0) {
+                        Text(moneyText(0L, LocalCurrency.current), style = MaterialTheme.typography.displaySmall)
+                    }
+                    data.totalSavings.toSortedMap().forEach { (currency, total) ->
+                        Text(
+                            text = moneyText(total, currency),
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                    }
+                    if (data.unconfirmedCount > 0) {
+                        Text(stringResource(R.string.pending_totals, data.unconfirmedCount))
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = stringResource(R.string.active_goals_count, data.activeGoals.size),
+                        text = pluralStringResource(R.plurals.active_goals_count, data.activeGoals.size, data.activeGoals.size),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
         }
 
-        if (data.archivedFunds > 0L) {
+        if (data.archivedFunds.values.any { it.signum() > 0 }) {
             item(key = "archived_note") {
                 Card(
                     colors = CardDefaults.cardColors(
@@ -145,7 +160,9 @@ private fun DashboardContent(
                         Text(
                             text = stringResource(
                                 R.string.archived_funds_note,
-                                moneyText(data.archivedFunds),
+                                data.archivedFunds.toSortedMap().entries.joinToString("\n") { (unit, total) ->
+                                    AppFormatters.formatMoney(total, unit, locale)
+                                },
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(start = 12.dp),

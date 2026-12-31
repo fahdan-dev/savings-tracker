@@ -11,7 +11,7 @@ interface SavingsGoalDao {
     @Insert
     suspend fun insert(goal: SavingsGoalEntity)
 
-    @Query("SELECT * FROM savings_goals ORDER BY is_archived ASC, updated_at DESC")
+    @Query("SELECT * FROM savings_goals ORDER BY is_archived ASC, updated_at DESC, id")
     fun observeAll(): Flow<List<SavingsGoalEntity>>
 
     @Query("SELECT * FROM savings_goals WHERE id = :goalId")
@@ -20,7 +20,7 @@ interface SavingsGoalDao {
     @Query("SELECT * FROM savings_goals WHERE id = :goalId")
     suspend fun getById(goalId: String): SavingsGoalEntity?
 
-    @Query("SELECT * FROM savings_goals")
+    @Query("SELECT * FROM savings_goals ORDER BY is_archived, updated_at DESC, id")
     suspend fun getAll(): List<SavingsGoalEntity>
 
     @Query(
@@ -49,6 +49,12 @@ interface SavingsGoalDao {
         """,
     )
     suspend fun updateBalance(goalId: String, newBalance: Long, now: Long): Int
+
+    @Query("""
+        UPDATE savings_goals SET currency = :unit, target_amount = :target, current_amount = :balance
+        WHERE id = :id AND currency IS NULL
+    """)
+    suspend fun assign(id: String, unit: String, target: Long, balance: Long): Int
 
     @Query("UPDATE savings_goals SET is_archived = :archived, updated_at = :now WHERE id = :goalId")
     suspend fun setArchived(goalId: String, archived: Boolean, now: Long): Int

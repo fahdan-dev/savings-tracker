@@ -6,16 +6,15 @@ import com.savings.tracker.domain.error.DomainError
 import com.savings.tracker.domain.model.HistoryEntry
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.TransactionType
-import com.savings.tracker.domain.usecase.ObserveGoalsUseCase
 import com.savings.tracker.domain.usecase.ObserveHistoryUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
 
 data class HistoryFilter(
     val goalId: String? = null,
@@ -36,15 +35,15 @@ sealed interface HistoryUiState {
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     observeHistory: ObserveHistoryUseCase,
-    observeGoals: ObserveGoalsUseCase,
 ) : ViewModel() {
     private val filter = MutableStateFlow(HistoryFilter())
 
     val state: StateFlow<HistoryUiState> = combine(
         observeHistory(),
-        observeGoals(),
         filter,
-    ) { entries, goals, selected ->
+    ) { snapshot, selected ->
+        val entries = snapshot.entries()
+        val goals = snapshot.goals
         val visible = entries.filter { entry ->
             (selected.goalId == null || entry.transaction.goalId == selected.goalId) &&
                 (selected.type == null || entry.transaction.type == selected.type)

@@ -44,4 +44,6 @@ data class TransactionEntity(
     val createdAt: Long,
     @ColumnInfo(name = "reversal_of_id")
     val reversalOfId: String?,
+    @ColumnInfo(name = "calendar_day")
+    val calendarDay: Long? = Math.floorDiv(occurredAt, 86_400_000L),
 )

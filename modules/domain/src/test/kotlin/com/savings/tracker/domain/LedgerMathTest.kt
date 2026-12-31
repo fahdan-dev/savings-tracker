@@ -47,20 +47,20 @@ class LedgerMathTest {
     }
 
     @Test
-    fun `saturating sum keeps ordinary totals exact`() {
-        assertEquals(600L, Money.sumSaturating(listOf(100L, 200L, 300L)))
-        assertEquals(0L, Money.sumSaturating(emptyList()))
+    fun `arbitrary precision sum keeps ordinary totals exact`() {
+        assertEquals(600L.toBigInteger(), Money.sumExact(listOf(100L, 200L, 300L)))
+        assertEquals(0L.toBigInteger(), Money.sumExact(emptyList()))
     }
 
     @Test
-    fun `saturating sum clamps instead of overflowing`() {
+    fun `arbitrary precision sum does not lose excess`() {
         assertEquals(
-            Long.MAX_VALUE,
-            Money.sumSaturating(listOf(Long.MAX_VALUE, 1L)),
+            Long.MAX_VALUE.toBigInteger() + 1L.toBigInteger(),
+            Money.sumExact(listOf(Long.MAX_VALUE, 1L)),
         )
         assertEquals(
-            Long.MIN_VALUE,
-            Money.sumSaturating(listOf(Long.MIN_VALUE, -1L)),
+            Long.MIN_VALUE.toBigInteger() - 1L.toBigInteger(),
+            Money.sumExact(listOf(Long.MIN_VALUE, -1L)),
         )
     }
 }

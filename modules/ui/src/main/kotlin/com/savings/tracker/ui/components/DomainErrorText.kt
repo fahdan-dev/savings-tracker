@@ -8,6 +8,15 @@ import com.savings.tracker.ui.R
 @Composable
 fun domainErrorText(error: DomainError): String = stringResource(
     when (error) {
+        DomainError.InvalidAmount -> R.string.error_invalid_amount
+        DomainError.BadGrouping -> R.string.error_bad_grouping
+        DomainError.BadPrecision -> R.string.error_bad_precision
+        DomainError.CurrencyRequired -> R.string.error_currency_required
+        DomainError.CurrencyMismatch -> R.string.error_currency_mismatch
+        DomainError.InvalidDate -> R.string.error_invalid_date
+        DomainError.InvalidType -> R.string.error_invalid_type
+        DomainError.LedgerDrift -> R.string.error_ledger_drift
+        DomainError.InvalidBalance -> R.string.error_invalid_balance
         DomainError.NameBlank -> R.string.error_name_blank
         DomainError.NameTooLong -> R.string.error_name_too_long
         DomainError.TargetNotPositive -> R.string.error_target_not_positive

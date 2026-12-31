@@ -6,11 +6,11 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import com.savings.tracker.domain.usecase.VerifyLedgerUseCase
 import dagger.hilt.android.HiltAndroidApp
-import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @HiltAndroidApp
 class SavingsApplication : Application() {
@@ -31,17 +31,11 @@ class SavingsApplication : Application() {
                         if (mismatches.isEmpty()) {
                             Log.d(TAG, "Debug ledger verification passed")
                         } else {
-                            mismatches.forEach { mismatch ->
-                                Log.e(
-                                    TAG,
-                                    "LEDGER DRIFT goal=${mismatch.goalName} (${mismatch.goalId}) " +
-                                        "cached=${mismatch.cachedAmount} " +
-                                        "ledger=${mismatch.ledgerAmount}",
-                                )
-                            }
+                            Log.e(TAG, "LEDGER DRIFT count=" + mismatches.size)
                         }
                     }
                     .onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
                         Log.e(TAG, "Debug ledger verification failed", error)
                     }
             }

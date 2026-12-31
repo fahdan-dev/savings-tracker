@@ -15,15 +15,23 @@ data class SavingsGoal(
     val isArchived: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
+    val currency: Currency? = Currency.IDR,
 ) {
     val remainingAmount: Long
         get() = LedgerMath.remaining(targetAmount, currentAmount)
+
+    val percent: Int
+        get() = when {
+            targetAmount <= 0 || currentAmount <= 0 -> 0
+            currentAmount >= targetAmount -> 100
+            else -> (currentAmount.toBigInteger() * 100L.toBigInteger() / targetAmount.toBigInteger()).toInt()
+        }
 
     val progress: Float
         get() = LedgerMath.progress(targetAmount, currentAmount)
 
     val isComplete: Boolean
-        get() = currentAmount >= targetAmount
+        get() = targetAmount > 0 && currentAmount >= targetAmount
 
     val isActive: Boolean
         get() = !isArchived

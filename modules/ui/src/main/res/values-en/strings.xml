@@ -13,7 +13,10 @@
     <string name="create_goal">Create goal</string>
     <string name="no_active_goals_title">No goals yet</string>
     <string name="no_active_goals_body">Start by creating your first savings goal.</string>
-    <string name="active_goals_count">%1$d active goals</string>
+    <plurals name="active_goals_count">
+        <item quantity="one">%1$d active goal</item>
+        <item quantity="other">%1$d active goals</item>
+    </plurals>
 
     <string name="goals_title">Goals</string>
     <string name="goals_empty_title">No goals</string>
@@ -72,9 +75,9 @@
     <string name="error_name_blank">Name cannot be empty.</string>
     <string name="error_name_too_long">Name can be at most 60 characters.</string>
     <string name="error_target_not_positive">Target must be greater than 0.</string>
-    <string name="error_target_too_large">Target is too large.</string>
+    <string name="error_target_too_large">Maximum target is 999,999,999,999 whole units.</string>
     <string name="error_amount_not_positive">Amount must be greater than 0.</string>
-    <string name="error_amount_too_large">Amount is too large.</string>
+    <string name="error_amount_too_large">Maximum amount is 999,999,999,999 whole units.</string>
     <string name="error_note_too_long">Note can be at most 200 characters.</string>
     <string name="error_deadline_past">Deadline cannot be before today.</string>
     <string name="error_goal_not_found">Goal not found.</string>
@@ -84,7 +87,7 @@
     <string name="error_transaction_not_found">Transaction not found.</string>
     <string name="error_already_reversed">This transaction is already reversed.</string>
     <string name="error_cannot_reverse_reversal">A reversal entry cannot be reversed.</string>
-    <string name="error_storage">Could not save data. Try again.</string>
+    <string name="error_storage">Could not access local data. Try again.</string>
 
     <string name="reversal">Reversal</string>
     <string name="reversed">Reversed</string>
@@ -118,10 +121,10 @@
     <string name="language">Language</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="language_english">English</string>
-    <string name="currency">Currency</string>
+    <string name="currency">Default currency</string>
     <string name="currency_idr">IDR (Rp)</string>
     <string name="currency_usd">USD ($)</string>
-    <string name="currency_note">Display only. Switching currency does not convert existing amounts.</string>
+    <string name="currency_note">Applies to new goals only. Existing balances keep their own currency.</string>
     <string name="about">About</string>
     <string name="about_body">Offline savings tracker. All data stays on your device.</string>
     <string name="version">Version %1$s</string>
@@ -129,7 +132,10 @@
     <string name="run_ledger_check">Check ledger</string>
     <string name="ledger_checking">Checking…</string>
     <string name="ledger_check_ok">All balances match the ledger.</string>
-    <string name="ledger_check_failed">%1$d goals do not match the ledger.</string>
+    <plurals name="ledger_check_failed">
+        <item quantity="one">%1$d goal does not match the ledger.</item>
+        <item quantity="other">%1$d goals do not match the ledger.</item>
+    </plurals>
     <string name="ledger_check_item">%1$s: cache %2$s, ledger %3$s</string>
 
     <string name="history_title">History</string>
@@ -153,4 +159,26 @@
     <string name="cd_deposit">Cash in</string>
     <string name="cd_withdrawal">Cash out</string>
     <string name="cd_go_forward">Open</string>
+    <string name="goal_currency">Goal currency</string>
+    <string name="currency_locked">The currency is fixed when the goal is created.</string>
+    <string name="unassigned_amount">%1$s (currency unknown)</string>
+    <string name="pending_totals">Goals excluded until you confirm their currency: %1$d. Open each goal to review.</string>
+    <string name="legacy_explanation">This goal predates saved currencies. Choose what its original whole numbers meant. This choice is permanent.</string>
+    <plurals name="legacy_preview">
+        <item quantity="one">Balance %1$s → %2$s\nTarget %3$s → %4$s\n%5$d entry will use %6$s.</item>
+        <item quantity="other">Balance %1$s → %2$s\nTarget %3$s → %4$s\nAll %5$d entries will use %6$s.</item>
+    </plurals>
+    <string name="legacy_usd">Each original whole dollar becomes 100 cents. No exchange rate is applied.</string>
+    <string name="legacy_idr">Each original unit means one rupiah. The numbers stay the same.</string>
+    <string name="confirm_unit">Confirm %1$s permanently</string>
+    <string name="legacy_date">%1$s (legacy UTC date)</string>
+    <string name="error_invalid_amount">Use digits and local separators only. Signs and spaces inside amounts are invalid.</string>
+    <string name="error_bad_grouping">Use groups of three digits, for example 1,000,000.</string>
+    <string name="error_bad_precision">Use whole rupiah or one to two decimal places for USD.</string>
+    <string name="error_currency_required">Confirm the currency on the goal page first.</string>
+    <string name="error_currency_mismatch">Currency differs from the saved goal. Reopen the form.</string>
+    <string name="error_invalid_date">Choose a valid calendar date.</string>
+    <string name="error_invalid_type">Unknown transaction type. Reopen this form.</string>
+    <string name="error_ledger_drift">The balance differs from the ledger. Nothing was converted.</string>
+    <string name="error_invalid_balance">Invalid stored balance. Check the ledger.</string>
 </resources>

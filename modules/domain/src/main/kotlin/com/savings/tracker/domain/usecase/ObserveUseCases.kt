@@ -2,28 +2,16 @@ package com.savings.tracker.domain.usecase
 
 import com.savings.tracker.domain.model.DashboardData
 import com.savings.tracker.domain.model.GoalDetail
-import com.savings.tracker.domain.model.HistoryEntry
-import com.savings.tracker.domain.model.Money
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.repository.SavingsRepository
-import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
 
 class ObserveDashboardUseCase @Inject constructor(
     private val repository: SavingsRepository,
 ) {
-    operator fun invoke(): Flow<DashboardData> = combine(
-        repository.observeGoals(),
-        repository.observeArchivedFunds(),
-    ) { goals, archivedFunds ->
-        val active = goals.filter { it.isActive }.sortedByDescending { it.updatedAt }
-        DashboardData(
-            totalSavings = Money.sumSaturating(active.map { it.currentAmount }),
-            archivedFunds = archivedFunds,
-            activeGoals = active,
-        )
-    }
+    operator fun invoke(): Flow<DashboardData> = repository.observeGoals().map(DashboardData::from)
 }
 
 class ObserveGoalsUseCase @Inject constructor(
@@ -41,29 +29,9 @@ class GetGoalUseCase @Inject constructor(
 class ObserveGoalDetailUseCase @Inject constructor(
     private val repository: SavingsRepository,
 ) {
-    operator fun invoke(goalId: String): Flow<GoalDetail?> = combine(
-        repository.observeGoal(goalId),
-        repository.observeTransactions(goalId),
-    ) { goal, transactions ->
-        goal?.let { GoalDetail(goal = it, transactions = transactions) }
-    }
+    operator fun invoke(goalId: String): Flow<GoalDetail?> = repository.observeDetail(goalId)
 }
 
-class ObserveHistoryUseCase @Inject constructor(
-    private val repository: SavingsRepository,
-) {
-    operator fun invoke(): Flow<List<HistoryEntry>> = combine(
-        repository.observeTransactions(),
-        repository.observeGoals(),
-    ) { transactions, goals ->
-        val names = goals.associate { it.id to it.name }
-        val byId = transactions.associateBy { it.id }
-        transactions.map { transaction ->
-            HistoryEntry(
-                transaction = transaction,
-                goalName = names[transaction.goalId].orEmpty(),
-                original = transaction.reversalOfId?.let(byId::get),
-            )
-        }
-    }
+class ObserveHistoryUseCase @Inject constructor(private val repository: SavingsRepository) {
+    operator fun invoke() = repository.observeHistory()
 }

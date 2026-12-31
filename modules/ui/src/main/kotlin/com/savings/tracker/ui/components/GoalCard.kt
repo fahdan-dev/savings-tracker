@@ -3,7 +3,6 @@ package com.savings.tracker.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -70,7 +69,7 @@ fun GoalCard(
             }
 
             Text(
-                text = moneyText(goal.currentAmount),
+                text = moneyText(goal.currentAmount, goal.currency),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -88,15 +87,16 @@ fun GoalCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
+                    modifier = Modifier.weight(1f),
                     text = stringResource(
                         R.string.remaining_amount,
-                        moneyText(goal.remainingAmount),
+                        moneyText(goal.remainingAmount, goal.currency),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = stringResource(R.string.progress_percent, (goal.progress * 100).toInt()),
+                    text = stringResource(R.string.progress_percent, goal.percent),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

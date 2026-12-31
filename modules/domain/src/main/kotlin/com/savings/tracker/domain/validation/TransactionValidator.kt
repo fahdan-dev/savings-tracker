@@ -2,7 +2,7 @@ package com.savings.tracker.domain.validation
 
 import com.savings.tracker.domain.error.DomainError
 import com.savings.tracker.domain.ledger.LedgerMath
-import com.savings.tracker.domain.model.Money
+import com.savings.tracker.domain.model.Currency
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.Transaction
 import com.savings.tracker.domain.model.TransactionType
@@ -11,9 +11,9 @@ import com.savings.tracker.domain.result.DomainResult
 object TransactionValidator {
     const val NOTE_MAX_LENGTH = 200
 
-    fun validateAmount(amount: Long): DomainResult<Long> = when {
+    fun validateAmount(amount: Long, currency: Currency = Currency.IDR): DomainResult<Long> = when {
         amount <= 0L -> DomainResult.Failure(DomainError.AmountNotPositive)
-        amount > Money.MAX_AMOUNT -> DomainResult.Failure(DomainError.AmountTooLarge)
+        amount > currency.maxMinor -> DomainResult.Failure(DomainError.AmountTooLarge)
         else -> DomainResult.Success(amount)
     }
 
@@ -29,13 +29,13 @@ object TransactionValidator {
     fun validateDeposit(goal: SavingsGoal?, amount: Long): DomainResult<Unit> {
         if (goal == null) return DomainResult.Failure(DomainError.GoalNotFound)
         if (goal.isArchived) return DomainResult.Failure(DomainError.GoalArchived)
-        return validateAgainstBalance(goal.currentAmount, TransactionType.DEPOSIT, amount)
+        return validateAgainstBalance(goal.currentAmount, TransactionType.DEPOSIT, amount, goal.currency)
     }
 
     fun validateWithdrawal(goal: SavingsGoal?, amount: Long): DomainResult<Unit> {
         if (goal == null) return DomainResult.Failure(DomainError.GoalNotFound)
         if (goal.isArchived) return DomainResult.Failure(DomainError.GoalArchived)
-        return validateAgainstBalance(goal.currentAmount, TransactionType.WITHDRAWAL, amount)
+        return validateAgainstBalance(goal.currentAmount, TransactionType.WITHDRAWAL, amount, goal.currency)
     }
 
     /** Validates an amount against a known balance without requiring a full goal. */
@@ -43,8 +43,10 @@ object TransactionValidator {
         balance: Long,
         type: TransactionType,
         amount: Long,
+        currency: Currency? = Currency.IDR,
     ): DomainResult<Unit> {
-        val amountResult = validateAmount(amount)
+        if (currency == null) return DomainResult.Failure(DomainError.CurrencyRequired)
+        val amountResult = validateAmount(amount, currency)
         if (amountResult is DomainResult.Failure) return amountResult
         return applyChecked(balance, type, amount)
     }
@@ -63,7 +65,9 @@ object TransactionValidator {
             return DomainResult.Failure(DomainError.CannotReverseReversal)
         }
         if (alreadyReversed) return DomainResult.Failure(DomainError.AlreadyReversed)
-        val amountResult = validateAmount(original.amount)
+        val currency = goal.currency ?: return DomainResult.Failure(DomainError.CurrencyRequired)
+        if (currency != original.currency) return DomainResult.Failure(DomainError.CurrencyMismatch)
+        val amountResult = validateAmount(original.amount, currency)
         if (amountResult is DomainResult.Failure) return amountResult
         return applyChecked(
             goal.currentAmount,
@@ -77,6 +81,7 @@ object TransactionValidator {
         type: TransactionType,
         amount: Long,
     ): DomainResult<Unit> {
+        if (balance < 0) return DomainResult.Failure(DomainError.InvalidBalance)
         val newBalance = try {
             LedgerMath.applyToBalance(balance, type, amount)
         } catch (_: ArithmeticException) {

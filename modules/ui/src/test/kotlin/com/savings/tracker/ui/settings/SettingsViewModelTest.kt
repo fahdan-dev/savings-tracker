@@ -2,6 +2,8 @@ package com.savings.tracker.ui.settings
 
 import com.savings.tracker.domain.model.AppLanguage
 import com.savings.tracker.domain.model.Currency
+import com.savings.tracker.domain.model.GoalDetail
+import com.savings.tracker.domain.model.HistorySnapshot
 import com.savings.tracker.domain.model.LedgerMismatch
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.ThemeMode
@@ -84,7 +86,7 @@ class SettingsViewModelTest {
     )
 }
 
-private class FakeSettingsRepository : SettingsRepository {
+internal class FakeSettingsRepository : SettingsRepository {
     val themeWrites = mutableListOf<ThemeMode>()
     val currencyWrites = mutableListOf<Currency>()
     val languageWrites = mutableListOf<AppLanguage>()
@@ -113,14 +115,16 @@ private class FakeSettingsRepository : SettingsRepository {
     }
 }
 
-private class FakeSavingsRepository : SavingsRepository {
+internal open class FakeSavingsRepository : SavingsRepository {
     override fun observeGoals(): Flow<List<SavingsGoal>> = emptyFlow()
 
     override fun observeGoal(goalId: String): Flow<SavingsGoal?> = emptyFlow()
 
     override fun observeTransactions(goalId: String?): Flow<List<Transaction>> = emptyFlow()
 
-    override fun observeArchivedFunds(): Flow<Long> = emptyFlow()
+    override fun observeDetail(goalId: String): Flow<GoalDetail?> = emptyFlow()
+    override fun observeHistory(): Flow<HistorySnapshot> = emptyFlow()
+    override suspend fun confirmCurrency(goalId: String, currency: Currency): DomainResult<Unit> = error("unused")
 
     override suspend fun getGoal(goalId: String): SavingsGoal? = null
 
@@ -133,6 +137,7 @@ private class FakeSavingsRepository : SavingsRepository {
         targetAmount: Long,
         deadlineEpochDay: Long?,
         now: Long,
+        currency: Currency,
     ): DomainResult<SavingsGoal> = error("unused")
 
     override suspend fun updateGoal(
@@ -141,6 +146,7 @@ private class FakeSavingsRepository : SavingsRepository {
         targetAmount: Long,
         deadlineEpochDay: Long?,
         now: Long,
+        currency: Currency,
     ): DomainResult<SavingsGoal> = error("unused")
 
     override suspend fun recordTransaction(
@@ -150,12 +156,15 @@ private class FakeSavingsRepository : SavingsRepository {
         note: String?,
         occurredAt: Long,
         now: Long,
+        currency: Currency,
+        calendarDay: Long,
     ): DomainResult<Transaction> = error("unused")
 
     override suspend fun reverseTransaction(
         originalTransactionId: String,
         occurredAt: Long,
         now: Long,
+        calendarDay: Long,
     ): DomainResult<Transaction> = error("unused")
 
     override suspend fun setArchived(

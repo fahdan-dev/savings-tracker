@@ -13,7 +13,9 @@
     <string name="create_goal">Buat tujuan</string>
     <string name="no_active_goals_title">Belum ada tujuan</string>
     <string name="no_active_goals_body">Mulai dengan membuat tujuan tabungan pertamamu.</string>
-    <string name="active_goals_count">%1$d tujuan aktif</string>
+    <plurals name="active_goals_count">
+        <item quantity="other">%1$d tujuan aktif</item>
+    </plurals>
 
     <string name="goals_title">Tujuan</string>
     <string name="goals_empty_title">Tidak ada tujuan</string>
@@ -72,9 +74,9 @@
     <string name="error_name_blank">Nama tidak boleh kosong.</string>
     <string name="error_name_too_long">Nama maksimal 60 karakter.</string>
     <string name="error_target_not_positive">Target harus lebih dari 0.</string>
-    <string name="error_target_too_large">Target terlalu besar.</string>
+    <string name="error_target_too_large">Target maksimum 999.999.999.999 unit bulat.</string>
     <string name="error_amount_not_positive">Jumlah harus lebih dari 0.</string>
-    <string name="error_amount_too_large">Jumlah terlalu besar.</string>
+    <string name="error_amount_too_large">Jumlah maksimum 999.999.999.999 unit bulat.</string>
     <string name="error_note_too_long">Catatan maksimal 200 karakter.</string>
     <string name="error_deadline_past">Tenggat tidak boleh sebelum hari ini.</string>
     <string name="error_goal_not_found">Tujuan tidak ditemukan.</string>
@@ -84,7 +86,7 @@
     <string name="error_transaction_not_found">Transaksi tidak ditemukan.</string>
     <string name="error_already_reversed">Transaksi ini sudah dibalik.</string>
     <string name="error_cannot_reverse_reversal">Transaksi pembalik tidak bisa dibalik.</string>
-    <string name="error_storage">Gagal menyimpan data. Coba lagi.</string>
+    <string name="error_storage">Tidak dapat mengakses data lokal. Coba lagi.</string>
 
     <string name="reversal">Pembalik</string>
     <string name="reversed">Dibalik</string>
@@ -118,10 +120,10 @@
     <string name="language">Bahasa</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="language_english">English</string>
-    <string name="currency">Mata uang</string>
+    <string name="currency">Mata uang bawaan</string>
     <string name="currency_idr">IDR (Rp)</string>
     <string name="currency_usd">USD ($)</string>
-    <string name="currency_note">Hanya tampilan. Mengganti mata uang tidak mengonversi nilai yang sudah ada.</string>
+    <string name="currency_note">Hanya untuk tujuan baru. Saldo lama tetap dalam mata uang masing-masing.</string>
     <string name="about">Tentang</string>
     <string name="about_body">Pelacak tabungan offline. Semua data tersimpan di perangkatmu.</string>
     <string name="version">Versi %1$s</string>
@@ -129,7 +131,9 @@
     <string name="run_ledger_check">Periksa buku besar</string>
     <string name="ledger_checking">Memeriksa…</string>
     <string name="ledger_check_ok">Semua saldo cocok dengan buku besar.</string>
-    <string name="ledger_check_failed">%1$d tujuan tidak cocok dengan buku besar.</string>
+    <plurals name="ledger_check_failed">
+        <item quantity="other">%1$d tujuan tidak cocok dengan buku besar.</item>
+    </plurals>
     <string name="ledger_check_item">%1$s: cache %2$s, buku besar %3$s</string>
 
     <string name="history_title">Riwayat</string>
@@ -153,4 +157,25 @@
     <string name="cd_deposit">Uang masuk</string>
     <string name="cd_withdrawal">Uang keluar</string>
     <string name="cd_go_forward">Buka</string>
+    <string name="goal_currency">Mata uang tujuan</string>
+    <string name="currency_locked">Mata uang ditetapkan saat tujuan dibuat dan tidak dapat diubah.</string>
+    <string name="unassigned_amount">%1$s (mata uang belum diketahui)</string>
+    <string name="pending_totals">Tujuan di luar total hingga mata uang dikonfirmasi: %1$d. Buka setiap tujuan untuk meninjau.</string>
+    <string name="legacy_explanation">Tujuan ini dibuat sebelum mata uang disimpan. Pilih arti angka bulat semula. Pilihan ini permanen.</string>
+    <plurals name="legacy_preview">
+        <item quantity="other">Saldo %1$s → %2$s\nTarget %3$s → %4$s\nSemua %5$d transaksi akan menggunakan %6$s.</item>
+    </plurals>
+    <string name="legacy_usd">Setiap dolar bulat semula menjadi 100 sen. Tidak ada konversi kurs.</string>
+    <string name="legacy_idr">Setiap unit semula berarti satu rupiah. Angka tetap sama.</string>
+    <string name="confirm_unit">Konfirmasi %1$s secara permanen</string>
+    <string name="legacy_date">%1$s (tanggal lama UTC)</string>
+    <string name="error_invalid_amount">Gunakan angka dan pemisah lokal saja. Tanda dan spasi di dalam jumlah tidak valid.</string>
+    <string name="error_bad_grouping">Gunakan kelompok tiga digit, misalnya 1.000.000.</string>
+    <string name="error_bad_precision">Gunakan rupiah bulat atau satu hingga dua angka desimal untuk USD.</string>
+    <string name="error_currency_required">Konfirmasi mata uang di halaman tujuan terlebih dahulu.</string>
+    <string name="error_currency_mismatch">Mata uang berbeda dari tujuan tersimpan. Buka ulang formulir.</string>
+    <string name="error_invalid_date">Pilih tanggal kalender yang valid.</string>
+    <string name="error_invalid_type">Jenis transaksi tidak dikenal. Buka ulang formulir ini.</string>
+    <string name="error_ledger_drift">Saldo berbeda dari buku besar. Tidak ada yang dikonversi.</string>
+    <string name="error_invalid_balance">Saldo tersimpan tidak valid. Periksa buku besar.</string>
 </resources>

@@ -15,21 +15,22 @@ class ReverseTransactionUseCase @Inject constructor(
     suspend operator fun invoke(
         originalTransactionId: String,
         occurredAt: Long? = null,
-    ): DomainResult<Transaction> {
+    ): DomainResult<Transaction> = withStorageErrors {
         val original = repository.getTransaction(originalTransactionId)
-            ?: return DomainResult.Failure(DomainError.TransactionNotFound)
+            ?: return@withStorageErrors DomainResult.Failure(DomainError.TransactionNotFound)
         val goal = repository.getGoal(original.goalId)
-            ?: return DomainResult.Failure(DomainError.GoalNotFound)
+            ?: return@withStorageErrors DomainResult.Failure(DomainError.GoalNotFound)
 
         val alreadyReversed = repository.findReversal(original.id) != null
         val validation = TransactionValidator.validateReversal(goal, original, alreadyReversed)
-        if (validation is DomainResult.Failure) return validation
+        if (validation is DomainResult.Failure) return@withStorageErrors validation
 
         val now = timeProvider.nowMillis()
-        return repository.reverseTransaction(
+        repository.reverseTransaction(
             originalTransactionId = original.id,
             occurredAt = occurredAt ?: now,
             now = now,
+            calendarDay = timeProvider.todayEpochDay(),
         )
     }
 }

@@ -15,13 +15,13 @@ import com.savings.tracker.domain.usecase.SetLanguageUseCase
 import com.savings.tracker.domain.usecase.SetThemeModeUseCase
 import com.savings.tracker.domain.usecase.VerifyLedgerUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 sealed interface LedgerCheckState {
     data object Idle : LedgerCheckState
@@ -94,6 +94,8 @@ class SettingsViewModel @Inject constructor(
                 } else {
                     LedgerCheckState.Mismatches(mismatches)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
                 LedgerCheckState.Failed(DomainError.StorageFailure)
             }

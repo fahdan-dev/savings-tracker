@@ -18,7 +18,12 @@ data class Transaction(
     val occurredAt: Long,
     val createdAt: Long,
     val reversalOfId: String? = null,
+    val currency: Currency? = Currency.IDR,
+    val calendarDay: Long? = null,
+
 ) {
+    // Legacy instants have no recorded zone. Label their UTC grouping explicitly.
+    val displayDay: Long get() = calendarDay ?: Math.floorDiv(occurredAt, 86_400_000L)
     val isReversal: Boolean
         get() = reversalOfId != null
 }

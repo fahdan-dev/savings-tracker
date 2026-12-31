@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,7 +37,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,10 +47,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.savings.tracker.domain.model.Currency
+import com.savings.tracker.domain.model.Money
 import com.savings.tracker.domain.model.SavingsGoal
 import com.savings.tracker.domain.model.Transaction
 import com.savings.tracker.domain.model.TransactionType
@@ -61,6 +64,7 @@ import com.savings.tracker.ui.components.AppEmptyState
 import com.savings.tracker.ui.components.AppErrorState
 import com.savings.tracker.ui.components.AppLoading
 import com.savings.tracker.ui.components.ConfirmDialog
+import com.savings.tracker.ui.components.CurrencyPicker
 import com.savings.tracker.ui.components.SectionHeader
 import com.savings.tracker.ui.components.StatusBadge
 import com.savings.tracker.ui.components.TransactionRow
@@ -102,6 +106,7 @@ fun GoalDetailScreen(
         }
     }
 
+    val confirming by viewModel.confirming.collectAsStateWithLifecycle()
     val content = state as? GoalDetailUiState.Content
 
     Scaffold(
@@ -147,6 +152,8 @@ fun GoalDetailScreen(
                 onDeposit = { onDeposit(current.goal.id) },
                 onWithdraw = { onWithdraw(current.goal.id) },
                 onReverse = { transactionToReverse = it },
+                confirming = confirming,
+                onConfirm = viewModel::confirm,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -166,7 +173,7 @@ fun GoalDetailScreen(
             message = stringResource(
                 R.string.reverse_confirm_message,
                 typeLabel,
-                moneyText(transaction.amount),
+                moneyText(transaction.amount, transaction.currency),
             ),
             confirmLabel = stringResource(R.string.reverse),
             dismissLabel = stringResource(R.string.cancel),
@@ -178,49 +185,22 @@ fun GoalDetailScreen(
         )
     }
 
-    archiveTarget?.let { archived ->
-        val isArchiving = archived
-        AlertDialog(
-            onDismissRequest = { archiveTarget = null },
-            title = {
-                Text(
-                    stringResource(
-                        if (isArchiving) {
-                            R.string.archive_confirm_title
-                        } else {
-                            R.string.unarchive_confirm_title
-                        },
-                    ),
-                )
+    archiveTarget?.let { archiving ->
+        // Resolve labels in the localized screen. A dialog has its own Android context.
+        ConfirmDialog(
+            title = stringResource(
+                if (archiving) R.string.archive_confirm_title else R.string.unarchive_confirm_title,
+            ),
+            message = stringResource(
+                if (archiving) R.string.archive_confirm_message else R.string.unarchive_confirm_message,
+            ),
+            confirmLabel = stringResource(if (archiving) R.string.archive else R.string.unarchive),
+            dismissLabel = stringResource(R.string.cancel),
+            onConfirm = {
+                viewModel.setArchived(archiving)
+                archiveTarget = null
             },
-            text = {
-                Text(
-                    stringResource(
-                        if (isArchiving) {
-                            R.string.archive_confirm_message
-                        } else {
-                            R.string.unarchive_confirm_message
-                        },
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.setArchived(isArchiving)
-                        archiveTarget = null
-                    },
-                ) {
-                    Text(
-                        stringResource(if (isArchiving) R.string.archive else R.string.unarchive),
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { archiveTarget = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
+            onDismiss = { archiveTarget = null },
         )
     }
 }
@@ -239,10 +219,12 @@ private fun GoalMenu(
             contentDescription = stringResource(R.string.cd_more),
         )
     }
+    val editLabel = stringResource(R.string.edit)
+    val archiveLabel = stringResource(if (goal.isArchived) R.string.unarchive else R.string.archive)
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        if (!goal.isArchived) {
+        if (!goal.isArchived && goal.currency != null) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.edit)) },
+                text = { Text(editLabel) },
                 leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -251,13 +233,8 @@ private fun GoalMenu(
             )
         }
         DropdownMenuItem(
-            text = {
-                Text(
-                    stringResource(
-                        if (goal.isArchived) R.string.unarchive else R.string.archive,
-                    ),
-                )
-            },
+            modifier = Modifier.semantics { contentDescription = archiveLabel },
+            text = { Text(archiveLabel) },
             leadingIcon = {
                 Icon(
                     imageVector = if (goal.isArchived) {
@@ -284,6 +261,8 @@ private fun GoalDetailContent(
     onDeposit: () -> Unit,
     onWithdraw: () -> Unit,
     onReverse: (Transaction) -> Unit,
+    confirming: Boolean,
+    onConfirm: (Currency) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val reversedIds = remember(transactions) {
@@ -295,6 +274,11 @@ private fun GoalDetailContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (goal.currency == null) {
+            item(key = "currency_confirmation") {
+                LegacyConfirmation(goal, transactions.size, confirming, onConfirm)
+            }
+        }
         item(key = "summary") {
             GoalSummaryCard(goal = goal, locale = locale)
         }
@@ -330,7 +314,7 @@ private fun GoalDetailContent(
             ) {
                 Button(
                     onClick = onDeposit,
-                    enabled = !goal.isArchived,
+                    enabled = !goal.isArchived && goal.currency != null,
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null)
@@ -339,7 +323,7 @@ private fun GoalDetailContent(
                 }
                 OutlinedButton(
                     onClick = onWithdraw,
-                    enabled = !goal.isArchived,
+                    enabled = !goal.isArchived && goal.currency != null,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(R.string.withdraw))
@@ -361,7 +345,7 @@ private fun GoalDetailContent(
         } else {
             items(transactions, key = { it.id }) { transaction ->
                 val reverseAction: (@Composable () -> Unit)? = if (
-                    !goal.isArchived &&
+                    !goal.isArchived && goal.currency != null &&
                     !transaction.isReversal &&
                     transaction.id !in reversedIds
                 ) {
@@ -408,7 +392,7 @@ private fun GoalSummaryCard(goal: SavingsGoal, locale: Locale) {
                 style = MaterialTheme.typography.labelLarge,
             )
             Text(
-                text = moneyText(goal.currentAmount),
+                text = moneyText(goal.currentAmount, goal.currency),
                 style = MaterialTheme.typography.displaySmall,
             )
             LinearProgressIndicator(
@@ -423,14 +407,15 @@ private fun GoalSummaryCard(goal: SavingsGoal, locale: Locale) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
+                    modifier = Modifier.weight(1f),
                     text = stringResource(
                         R.string.of_target,
-                        moneyText(goal.targetAmount),
+                        moneyText(goal.targetAmount, goal.currency),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
-                    text = stringResource(R.string.progress_percent, (goal.progress * 100).toInt()),
+                    text = stringResource(R.string.progress_percent, goal.percent),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -439,14 +424,16 @@ private fun GoalSummaryCard(goal: SavingsGoal, locale: Locale) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
+                    modifier = Modifier.weight(1f),
                     text = stringResource(
                         R.string.remaining_amount,
-                        moneyText(goal.remainingAmount),
+                        moneyText(goal.remainingAmount, goal.currency),
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 val deadlineEpochDay = goal.deadlineEpochDay
                 Text(
+                    modifier = Modifier.weight(1f),
                     text = if (deadlineEpochDay != null) {
                         stringResource(
                             R.string.reminder_deadline,
@@ -464,6 +451,38 @@ private fun GoalSummaryCard(goal: SavingsGoal, locale: Locale) {
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegacyConfirmation(goal: SavingsGoal, count: Int, saving: Boolean, confirm: (Currency) -> Unit) {
+    var selected by remember(goal.id) { mutableStateOf<Currency?>(null) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.legacy_explanation))
+            CurrencyPicker(selected, !saving) { selected = it }
+            selected?.let { unit ->
+                val preview = try {
+                    Money.fromWhole(goal.currentAmount, unit) to Money.fromWhole(goal.targetAmount, unit)
+                } catch (_: ArithmeticException) { null }
+                if (preview == null) {
+                    Text(stringResource(R.string.error_overflow), color = MaterialTheme.colorScheme.error)
+                } else {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.legacy_preview, count,
+                            moneyText(goal.currentAmount, null), moneyText(preview.first.minor, unit),
+                            moneyText(goal.targetAmount, null), moneyText(preview.second.minor, unit),
+                            count, unit.name,
+                        ),
+                    )
+                    Text(stringResource(if (unit == Currency.USD) R.string.legacy_usd else R.string.legacy_idr))
+                    Button(onClick = { confirm(unit) }, enabled = !saving) {
+                        Text(stringResource(R.string.confirm_unit, unit.name))
+                    }
+                }
             }
         }
     }

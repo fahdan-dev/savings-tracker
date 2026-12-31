@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,15 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.savings.tracker.ui.R
 import com.savings.tracker.ui.components.AppLoading
+import com.savings.tracker.ui.components.CurrencyPicker
 import com.savings.tracker.ui.components.domainErrorText
 import com.savings.tracker.ui.format.AppFormatters
 import com.savings.tracker.ui.format.rememberAppLocale
+import com.savings.tracker.ui.localization.ProvideAppLocale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +65,10 @@ fun GoalFormScreen(
     val locale = rememberAppLocale()
     var showDatePicker by remember { mutableStateOf(false) }
 
+    androidx.lifecycle.compose.LifecycleResumeEffect(viewModel) {
+        viewModel.refreshDate()
+        onPauseOrDispose { }
+    }
     LaunchedEffect(state.saved) {
         if (state.saved) onSaved()
     }
@@ -126,13 +132,16 @@ fun GoalFormScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            CurrencyPicker(state.currency, !state.isEditing && !state.isSaving, viewModel::selectCurrency)
+            if (state.isEditing) Text(stringResource(R.string.currency_locked))
+
             OutlinedTextField(
-                value = AppFormatters.formatGrouped(state.targetDigits, locale),
+                value = state.targetDigits,
                 onValueChange = viewModel::onTargetChange,
                 label = { Text(stringResource(R.string.goal_target)) },
                 placeholder = { Text(stringResource(R.string.amount_placeholder)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = state.targetError != null,
                 supportingText = if (state.targetError != null) {
                     { Text(domainErrorText(state.targetError!!)) }
@@ -216,6 +225,8 @@ fun GoalFormScreen(
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = AppFormatters.utcMillisForEpochDay(initialEpochDay),
         )
+        val save = stringResource(R.string.save)
+        val cancel = stringResource(R.string.cancel)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -229,16 +240,18 @@ fun GoalFormScreen(
                         showDatePicker = false
                     },
                 ) {
-                    Text(stringResource(R.string.save))
+                    Text(save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.cancel))
+                    Text(cancel)
                 }
             },
         ) {
-            DatePicker(state = datePickerState)
+            ProvideAppLocale(state.language) {
+                DatePicker(state = datePickerState)
+            }
         }
     }
 }

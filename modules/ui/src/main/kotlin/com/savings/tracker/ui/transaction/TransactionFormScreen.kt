@@ -2,7 +2,6 @@ package com.savings.tracker.ui.transaction
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +53,7 @@ import com.savings.tracker.ui.components.domainErrorText
 import com.savings.tracker.ui.format.AppFormatters
 import com.savings.tracker.ui.format.moneyText
 import com.savings.tracker.ui.format.rememberAppLocale
+import com.savings.tracker.ui.localization.ProvideAppLocale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,7 +117,7 @@ fun TransactionFormScreen(
             Text(
                 text = stringResource(
                     R.string.current_balance,
-                    moneyText(state.balance),
+                    moneyText(state.balance, state.currency),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -148,12 +148,12 @@ fun TransactionFormScreen(
             }
 
             OutlinedTextField(
-                value = AppFormatters.formatGrouped(state.amountDigits, locale),
+                value = state.amountDigits,
                 onValueChange = viewModel::onAmountChange,
                 label = { Text(stringResource(R.string.amount)) },
                 placeholder = { Text(stringResource(R.string.amount_placeholder)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = state.amountError != null,
                 supportingText = if (state.amountError != null) {
                     { Text(domainErrorText(state.amountError!!)) }
@@ -171,7 +171,7 @@ fun TransactionFormScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.date) + ": " +
-                        AppFormatters.formatMillis(state.occurredAt, locale),
+                        AppFormatters.formatEpochDay(state.calendarDay, locale),
                 )
             }
 
@@ -219,10 +219,11 @@ fun TransactionFormScreen(
     }
 
     if (showDatePicker) {
-        val initialDate = AppFormatters.localDate(state.occurredAt)
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = AppFormatters.utcMillisForEpochDay(initialDate.toEpochDay()),
+            initialSelectedDateMillis = AppFormatters.utcMillisForEpochDay(state.calendarDay),
         )
+        val save = stringResource(R.string.save)
+        val cancel = stringResource(R.string.cancel)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -236,16 +237,18 @@ fun TransactionFormScreen(
                         showDatePicker = false
                     },
                 ) {
-                    Text(stringResource(R.string.save))
+                    Text(save)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.cancel))
+                    Text(cancel)
                 }
             },
         ) {
-            DatePicker(state = datePickerState)
+            ProvideAppLocale(state.language) {
+                DatePicker(state = datePickerState)
+            }
         }
     }
 }

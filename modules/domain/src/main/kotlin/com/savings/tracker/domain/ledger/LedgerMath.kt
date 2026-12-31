@@ -20,15 +20,17 @@ object LedgerMath {
     }
 
     fun remaining(targetAmount: Long, currentAmount: Long): Long =
-        (targetAmount - currentAmount).coerceAtLeast(0L)
+        if (currentAmount < 0 || targetAmount <= currentAmount) 0L else Money.subtract(targetAmount, currentAmount)
 
     fun progress(targetAmount: Long, currentAmount: Long): Float {
-        if (targetAmount <= 0L) return 0f
-        return (currentAmount.toDouble() / targetAmount.toDouble()).coerceIn(0.0, 1.0).toFloat()
+        if (targetAmount <= 0 || currentAmount <= 0) return 0f
+        if (currentAmount >= targetAmount) return 1f
+        // Only the bounded display fraction is converted to a Compose Float.
+        return currentAmount.toBigDecimal().divide(targetAmount.toBigDecimal(), 6, java.math.RoundingMode.DOWN).toFloat()
     }
 
     fun signedAmount(type: TransactionType, amount: Long): Long = when (type) {
         TransactionType.DEPOSIT -> amount
-        TransactionType.WITHDRAWAL -> -amount
+        TransactionType.WITHDRAWAL -> Math.negateExact(amount)
     }
 }

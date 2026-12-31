@@ -15,3 +15,15 @@ local.properties
 *.jks
 *.keystore
 /modules/app/release
+
+# Private signing, device and validation artifacts
+*.p12
+*.pfx
+*.apk
+*.aab
+*.idsig
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.pass
